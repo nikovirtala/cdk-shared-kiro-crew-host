@@ -19,6 +19,15 @@
         }
       ]
     },
+    "board": {
+      "name": "board",
+      "description": "Rebuild the delivery board's data from the issues and pull requests",
+      "steps": [
+        {
+          "exec": "node docs/delivery/build-board.mjs --title \"cdk-shared-kiro-crew-host delivery\" --out docs/delivery"
+        }
+      ]
+    },
     "build": {
       "name": "build",
       "description": "Full release build",
