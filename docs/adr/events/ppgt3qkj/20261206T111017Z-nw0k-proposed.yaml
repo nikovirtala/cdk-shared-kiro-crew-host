@@ -1,0 +1,17 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01M95GR9Z3WQBQHAH71JCGNW0K
+subject: ppgt3qkj
+type: proposed
+at: 2026-12-06T11:10:17Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: Publish the construct to npm only
+  template: nygard
+  template_version: 1
