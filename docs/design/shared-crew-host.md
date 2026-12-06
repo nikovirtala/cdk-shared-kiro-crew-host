@@ -74,13 +74,13 @@ The README lists these steps, and the bootstrap's failure message names the miss
 
 ### Regions
 
-Two Regions are in play and they are independent. The **Kiro profile Region** (US East (N. Virginia) or Europe (Frankfurt)) is where the crew is created and where its relay lease is taken; the key names no Region, so a crew outside `us-east-1` must set `tunnel.relay_lease_region`, or its lease goes to `us-east-1` and is refused. The **host Region** is wherever the stack is deployed. The construct takes `kiroRegion` as an enum of the Regions the crew docs list for `tunnel.relay_lease_region` (`us-east-1`, `eu-central-1`, `eu-west-1`) and always writes it, so the lease Region is explicit even when it is the default. The console's commands also set `tunnel.relay_lease_url` to `https://management.<region>.kiro.dev/`; in 0.16.0 an empty URL is derived from the lease Region, so the construct leaves it unset.
+Two Regions are in play and they are independent. The **Kiro profile Region** (US East (N. Virginia) or Europe (Frankfurt)) is where the crew is created and where its relay lease is taken; the key names no Region, so a crew outside `us-east-1` must set `tunnel.relay_lease_region`, or its lease goes to `us-east-1` and is refused. The **host Region** is wherever the stack is deployed. The construct takes `kiroRegion` as an enum of the Regions Kiro Crew's remote crew doc lists for `tunnel.relay_lease_region` (`us-east-1`, `eu-central-1`, `eu-west-1`; the public shared crew page names only the first two) and always writes it, so the lease Region is explicit even when it is the default. The console's commands also set `tunnel.relay_lease_url` to `https://management.<region>.kiro.dev/`; in 0.16.0 an empty URL is derived from the lease Region, so the construct leaves it unset.
 
 ### The instance and its user
 
 | Property | Default | Trade-off |
 | --- | --- | --- |
-| Image | Latest Amazon Linux 2023 for the architecture, looked up once and cached in `cdk.context.json` | A plain SSM-parameter image is resolved on every deploy, so an unrelated deploy after AWS publishes an image would replace the instance and cut every session; a cached lookup changes only when the consumer resets the context. An AMI id is a property |
+| Image | Latest Amazon Linux 2023 for the architecture, looked up once and cached in `cdk.context.json` | A plain SSM-parameter image is resolved on every deploy, so an unrelated deploy after AWS publishes an image would replace the instance and cut every session; a cached lookup changes only when the consumer resets the context. CDK records the account id in that context entry, so a public repository passes an AMI id, the `machineImageId` property, instead |
 | Architecture, type | `arm64`, `m7g.xlarge` (4 vCPU, 16 GiB) | The guide's starting size, non-burstable; upstream's light tier is `t4g.xlarge` with the same memory |
 | Root volume | 30 GiB gp3, encrypted | The OS and the installed release only; state lives on the data volume |
 | Metadata | IMDSv2 required, hop limit 1, and the instance metadata service refused to the `crew` user by a firewall rule | The hop limit stops containers, not processes on the host; the gateway needs no AWS credentials, so the agent gets none (see Cross-cutting concerns) |
@@ -214,7 +214,7 @@ The construct exposes the group, the role, the data volume, the log group, the b
 | CH-22 | The construct MUST ship the bootstrap log and the gateway's journal to its log group. |
 | CH-23 | The construct SHOULD provide an SSM document that rewrites the key files from the secret and restarts the gateway. |
 | CH-24 | The construct SHOULD expose the Session Manager command for the instance as a stack output. |
-| CH-25 | Two synths of the same app MUST produce the same image id unless the consumer changes the AMI property or resets the cached lookup. |
+| CH-25 | Two synths of the same app MUST produce the same image id unless the consumer changes `machineImageId` or resets the cached lookup. |
 | CH-26 | The construct's public API MUST compile with jsii. |
 | CH-32 | The host SHOULD publish the `Connected` metric every minute after it has signalled success. |
 | CH-33 | The construct SHOULD create alarms on `Connected` being 0 or missing for 5 minutes and on the group having no instance in service. |
