@@ -30,3 +30,4 @@
 /test/tsconfig.json linguist-generated linguist-language=JSON-with-Comments
 /tsconfig.json linguist-generated
 /vitest.config.ts linguist-generated
+docs/adr/events/** linguist-generated=true
