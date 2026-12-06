@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { Aws, CfnOutput, Duration, Lazy, RemovalPolicy, Size, Stack, Tags } from "aws-cdk-lib";
 import {
     AutoScalingGroup,
@@ -46,8 +47,8 @@ const TAG_KEY = "KiroCrewHost";
 /** The file the user data writes the construct's settings to. */
 const ENV_FILE = "/etc/kiro-crew-host/env";
 
-/** The file the user data writes the bootstrap script to, then runs. */
-const BOOTSTRAP_FILE = "/etc/kiro-crew-host/bootstrap.sh";
+/** The file the user data writes the shipped script to, then runs with `bootstrap`. */
+const SCRIPT_FILE = "/usr/local/sbin/kiro-crew-host";
 
 /** The longest `bootstrapTimeout` CloudFormation accepts for a rolling update's pause time. */
 const MAX_BOOTSTRAP_TIMEOUT = Duration.hours(1);
@@ -139,6 +140,14 @@ export interface SharedKiroCrewHostProps {
     readonly kiroCliVersion: string;
 
     /**
+     * The SHA-256, as 64 lowercase hex characters, of the kiro-cli zip for the construct's
+     * architecture: `kirocli-aarch64-linux-musl.zip` for arm64, `kirocli-x86_64-linux-musl.zip`
+     * for x86_64. The bootstrap refuses a download whose digest differs. The release's manifest,
+     * `https://prod.download.cli.kiro.dev/stable/latest/manifest.json`, lists the digests.
+     */
+    readonly kiroCliSha256: string;
+
+    /**
      * The instance type. Its architecture must match `architecture`.
      *
      * @default m7g.xlarge (4 vCPU, 16 GiB)
@@ -201,8 +210,8 @@ export interface SharedKiroCrewHostProps {
     readonly bootstrapTimeout?: Duration;
 
     /**
-     * The SHA-256 of the Kiro Crew installer script the bootstrap downloads. When it is set the
-     * bootstrap refuses an installer whose digest differs.
+     * The SHA-256, as 64 lowercase hex characters, of the Kiro Crew installer script the bootstrap
+     * downloads. When it is set the bootstrap refuses an installer whose digest differs.
      *
      * @default - the installer is not pinned
      */
@@ -223,8 +232,9 @@ export interface SharedKiroCrewHostProps {
  * by a permissions boundary, a security group with no inbound rules, a log group, a
  * bootstrap-status parameter, two alarms and stack outputs.
  *
- * Release 1.1 of the construct runs a placeholder bootstrap that signals failure: it brings up no
- * crew until the real bootstrap ships.
+ * The instance runs one script, `/usr/local/sbin/kiro-crew-host`, which attaches and mounts the
+ * data volume, installs Kiro Crew, kiro-cli and mise, writes the Crew API key, starts the gateway
+ * and signals CloudFormation once the relay lease is connected.
  */
 export class SharedKiroCrewHost extends Construct {
     /** The Auto Scaling group of exactly one instance. */
@@ -277,6 +287,22 @@ export class SharedKiroCrewHost extends Construct {
         const architecture = props.architecture ?? InstanceArchitecture.ARM_64;
         const instanceType = props.instanceType ?? new InstanceType("m7g.xlarge");
 
+        for (const [property, value] of [
+            ["kiroCrewVersion", props.kiroCrewVersion],
+            ["kiroCliVersion", props.kiroCliVersion],
+        ] as const) {
+            if (!/^\d+\.\d+\.\d+$/.test(value)) {
+                throw new Error(`${property} must be a version like 1.2.3 (X.Y.Z); got "${value}"`);
+            }
+        }
+        for (const [property, value] of [
+            ["kiroCliSha256", props.kiroCliSha256],
+            ["installerSha256", props.installerSha256],
+        ] as const) {
+            if (value !== undefined && !/^[0-9a-f]{64}$/.test(value)) {
+                throw new Error(`${property} must be 64 lowercase hex characters (a SHA-256); got "${value}"`);
+            }
+        }
         if (bootstrapTimeout.toSeconds() > MAX_BOOTSTRAP_TIMEOUT.toSeconds()) {
             throw new Error(
                 `bootstrapTimeout must not be longer than 60 minutes, which is the longest pause time CloudFormation accepts for a rolling update; got ${bootstrapTimeout.toMinutes({ integral: false })} minutes`,
@@ -570,7 +596,7 @@ export class SharedKiroCrewHost extends Construct {
 
     /**
      * The user data does two things: it writes the construct's settings to one env file, and it
-     * runs one bootstrap script. Task 1.2 replaces `assets/bootstrap.sh` and nothing else.
+     * hands over to the shipped script, `assets/bootstrap.sh`.
      */
     private userData(props: SharedKiroCrewHostProps, bootstrapTimeout: Duration): UserData {
         const stack = Stack.of(this);
@@ -580,6 +606,7 @@ export class SharedKiroCrewHost extends Construct {
         const settings: Record<string, string | undefined> = {
             KIRO_CREW_VERSION: props.kiroCrewVersion,
             KIRO_CLI_VERSION: props.kiroCliVersion,
+            KIRO_CLI_SHA256: props.kiroCliSha256,
             KIRO_REGION: props.kiroRegion,
             API_KEY_SECRET_ARN: props.apiKeySecret.secretArn,
             DATA_VOLUME_ID: this.dataVolume.volumeId,
@@ -589,6 +616,7 @@ export class SharedKiroCrewHost extends Construct {
             STACK_NAME: stack.stackName,
             AWS_REGION: stack.region,
             CONSTRUCT_ID: this.node.id,
+            CONSTRUCT_PATH: this.node.path,
             EXTRA_PACKAGES: (props.extraPackages ?? []).join(" "),
             INSTALLER_SHA256: props.installerSha256,
             BOOTSTRAP_TIMEOUT: String(bootstrapTimeout.toSeconds()),
@@ -600,23 +628,36 @@ export class SharedKiroCrewHost extends Construct {
 
         const userData = UserData.forLinux();
         userData.addCommands(
-            `mkdir -p ${dirname(ENV_FILE)}`,
+            "set -euo pipefail",
+            `mkdir -p ${dirname(ENV_FILE)} ${dirname(SCRIPT_FILE)}`,
             `cat > ${ENV_FILE} <<'KIRO_CREW_ENV'`,
             ...envLines,
             "KIRO_CREW_ENV",
-            `cat > ${BOOTSTRAP_FILE} <<'KIRO_CREW_BOOTSTRAP'`,
-            bootstrapScript().trimEnd(),
-            "KIRO_CREW_BOOTSTRAP",
-            `chmod 0755 ${BOOTSTRAP_FILE}`,
-            BOOTSTRAP_FILE,
+            // EC2 limits user data to 16 KB: the script goes in gzipped and base64-encoded.
+            `base64 -d <<'KIRO_CREW_SCRIPT' | gunzip > ${SCRIPT_FILE}`,
+            ...encodedScript(),
+            "KIRO_CREW_SCRIPT",
+            `chmod 0755 ${SCRIPT_FILE}`,
+            `${SCRIPT_FILE} bootstrap`,
         );
         return userData;
     }
 }
 
-/** The bootstrap script task 1.2 replaces: the file next to this one. */
+/** The shipped script: the file next to this one. */
 function bootstrapScript(): string {
     return readFileSync(join(__dirname, "assets", "bootstrap.sh"), "utf8");
+}
+
+/**
+ * The script, gzipped and base64-encoded in lines of 76 characters. The gzip header's time and
+ * operating system bytes are fixed, so two synths on any platform give the same user data.
+ */
+function encodedScript(): string[] {
+    const gzipped = gzipSync(Buffer.from(bootstrapScript(), "utf8"), { level: 9 });
+    gzipped.writeUInt32LE(0, 4); // modification time
+    gzipped[9] = 3; // operating system: Unix
+    return gzipped.toString("base64").match(/.{1,76}/g) ?? [];
 }
 
 function dirname(path: string): string {

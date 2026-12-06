@@ -304,7 +304,12 @@
     },
     "pre-compile": {
       "name": "pre-compile",
-      "description": "Prepare the project for compilation"
+      "description": "Prepare the project for compilation",
+      "steps": [
+        {
+          "spawn": "shellcheck"
+        }
+      ]
     },
     "release": {
       "name": "release",
@@ -334,6 +339,15 @@
         }
       ],
       "condition": "git log --oneline -1 | grep -v \"chore(release):\" > /dev/null"
+    },
+    "shellcheck": {
+      "name": "shellcheck",
+      "description": "Check the bootstrap script and the real-installers driver with ShellCheck",
+      "steps": [
+        {
+          "exec": "shellcheck src/assets/bootstrap.sh test/real-installers.sh"
+        }
+      ]
     },
     "test": {
       "name": "test",

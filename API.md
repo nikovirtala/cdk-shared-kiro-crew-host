@@ -8,8 +8,9 @@
 
 Everything that hosts one shared Kiro Crew on one EC2 instance: an Auto Scaling group of exactly one instance, a separate data volume that the instance attaches itself, an instance role capped by a permissions boundary, a security group with no inbound rules, a log group, a bootstrap-status parameter, two alarms and stack outputs.
 
-Release 1.1 of the construct runs a placeholder bootstrap that signals failure: it brings up no
-crew until the real bootstrap ships.
+The instance runs one script, `/usr/local/sbin/kiro-crew-host`, which attaches and mounts the
+data volume, installs Kiro Crew, kiro-cli and mise, writes the Crew API key, starts the gateway
+and signals CloudFormation once the relay lease is connected.
 
 #### Initializers <a name="Initializers" id="@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHost.Initializer"></a>
 
@@ -325,6 +326,7 @@ const sharedKiroCrewHostProps: SharedKiroCrewHostProps = { ... }
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.apiKeySecret">apiKeySecret</a></code> | <code>aws-cdk-lib.aws_secretsmanager.ISecret</code> | The Secrets Manager secret that holds the Crew API key, created on the crew's Other hosts tab in AWS Console → Kiro → Shared Crew. |
+| <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.kiroCliSha256">kiroCliSha256</a></code> | <code>string</code> | The SHA-256, as 64 lowercase hex characters, of the kiro-cli zip for the construct's architecture: `kirocli-aarch64-linux-musl.zip` for arm64, `kirocli-x86_64-linux-musl.zip` for x86_64. The bootstrap refuses a download whose digest differs. The release's manifest, `https://prod.download.cli.kiro.dev/stable/latest/manifest.json`, lists the digests. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.kiroCliVersion">kiroCliVersion</a></code> | <code>string</code> | The exact kiro-cli release to install beside Kiro Crew. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.kiroCrewVersion">kiroCrewVersion</a></code> | <code>string</code> | The exact Kiro Crew release to install, such as `0.16.0`. Changing it replaces the instance. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.kiroRegion">kiroRegion</a></code> | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.KiroRegion">KiroRegion</a></code> | The Region of the Kiro profile, where the crew was created and where its relay lease is taken. |
@@ -335,7 +337,7 @@ const sharedKiroCrewHostProps: SharedKiroCrewHostProps = { ... }
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.bootstrapTimeout">bootstrapTimeout</a></code> | <code>aws-cdk-lib.Duration</code> | How long the group waits for the bootstrap's success signal, on creation and on every update. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.dataVolumeSize">dataVolumeSize</a></code> | <code>aws-cdk-lib.Size</code> | The size of the data volume that holds the crew's state: memory, skills, schedules and sessions. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.extraPackages">extraPackages</a></code> | <code>string[]</code> | Names of operating system packages to install with dnf at bootstrap, for the agents' own work. |
-| <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.installerSha256">installerSha256</a></code> | <code>string</code> | The SHA-256 of the Kiro Crew installer script the bootstrap downloads. |
+| <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.installerSha256">installerSha256</a></code> | <code>string</code> | The SHA-256, as 64 lowercase hex characters, of the Kiro Crew installer script the bootstrap downloads. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.instanceType">instanceType</a></code> | <code>aws-cdk-lib.aws_ec2.InstanceType</code> | The instance type. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.logRetention">logRetention</a></code> | <code>aws-cdk-lib.aws_logs.RetentionDays</code> | How long the log group keeps the bootstrap log and the gateway's journal. |
 | <code><a href="#@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.machineImageId">machineImageId</a></code> | <code>string</code> | The id of the image to launch. |
@@ -354,6 +356,18 @@ public readonly apiKeySecret: ISecret;
 The Secrets Manager secret that holds the Crew API key, created on the crew's Other hosts tab in AWS Console → Kiro → Shared Crew.
 
 The instance role may read this secret only.
+
+---
+
+##### `kiroCliSha256`<sup>Required</sup> <a name="kiroCliSha256" id="@nikovirtala/cdk-shared-kiro-crew-host.SharedKiroCrewHostProps.property.kiroCliSha256"></a>
+
+```typescript
+public readonly kiroCliSha256: string;
+```
+
+- *Type:* string
+
+The SHA-256, as 64 lowercase hex characters, of the kiro-cli zip for the construct's architecture: `kirocli-aarch64-linux-musl.zip` for arm64, `kirocli-x86_64-linux-musl.zip` for x86_64. The bootstrap refuses a download whose digest differs. The release's manifest, `https://prod.download.cli.kiro.dev/stable/latest/manifest.json`, lists the digests.
 
 ---
 
@@ -506,10 +520,9 @@ public readonly installerSha256: string;
 - *Type:* string
 - *Default:* the installer is not pinned
 
-The SHA-256 of the Kiro Crew installer script the bootstrap downloads.
+The SHA-256, as 64 lowercase hex characters, of the Kiro Crew installer script the bootstrap downloads.
 
-When it is set the
-bootstrap refuses an installer whose digest differs.
+When it is set the bootstrap refuses an installer whose digest differs.
 
 ---
 
