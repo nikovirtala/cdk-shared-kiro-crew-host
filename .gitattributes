@@ -31,3 +31,4 @@
 /tsconfig.json linguist-generated
 /vitest.config.ts linguist-generated
 docs/adr/events/** linguist-generated=true
+docs/issues/events/** linguist-generated=true
