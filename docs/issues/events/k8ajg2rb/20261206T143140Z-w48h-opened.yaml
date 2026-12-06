@@ -1,0 +1,18 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M95W91M6V9YQDS21F3EHW48H
+subject: k8ajg2rb
+type: opened
+at: 2026-12-06T14:31:40Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: "Phase 1: A crew comes up and connects"
+  template: task
+  template_version: 1
+  parent: xv58jps2
