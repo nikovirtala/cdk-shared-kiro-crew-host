@@ -6,6 +6,8 @@ The construct creates an SSM document that reads the secret, rewrites the lease 
 ## Notes
 Implements CH-23; follows ADR-0008 (docs/design/shared-crew-host.md, "Secrets"). The README's rotation steps: new key in the console, update the secret, run the document, delete the old key.
 
+Carries Q-6's decision.
+
 ## Done when
 - A template test finds the document and its permissions (CH-23).
 - A bootstrap test runs the key step twice with two stubbed secret values and finds the second in both files.
