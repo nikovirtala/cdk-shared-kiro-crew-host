@@ -6,9 +6,9 @@ The plan that builds the [design](../design/shared-crew-host.md). The work itsel
 
 ```mermaid
 flowchart TB
-    P1["Phase 1: A crew comes up and connects"] --> G1{{"Gate 1: a deployed crew shows Connected; Q-4 answered"}}
+    P1["Phase 1: A crew comes up and connects"] --> G1{{"Gate 1: a deployed crew shows Connected"}}
     G1 --> P2["Phase 2: Upgrades keep the crew's work"]
-    P2 --> G2{{"Gate 2: an upgrade keeps the crew's work; a restore and a key rotation work"}}
+    P2 --> G2{{"Gate 2: an upgrade keeps the crew's work; restore and key rotation work; Q-4 answered"}}
     style P1 fill:#EDE1FF,stroke:#8556CC
 ```
 
@@ -24,15 +24,15 @@ Phase 1 is the one that changes what users see: it is the first release that hos
 
 ## Phase 1: A crew comes up and connects
 
-Build the construct and its bootstrap, so one deploy gives a shared crew that the Kiro console shows connected, and answer whether a release can read its successor's data home (Q-4). Task 1.1 needs nothing from 1.2 or 1.3 and goes first: it answers the design's riskiest question.
+Build the construct and its bootstrap, so one deploy gives a shared crew that the Kiro console shows connected. Making it work comes first; the upgrade path's questions wait for Phase 2.
 
-**Gate 1:** a release carrying tasks 1.2 and 1.3 deploys a crew that the bootstrap-status parameter, the `Connected` metric and the Kiro console all show connected, and Q-4 is answered for the release pair the construct pins. The deploy happens outside this repository, on the first deploy of [my-shared-kiro-crew](https://github.com/nikovirtala/my-shared-kiro-crew) or a scratch stack.
+**Gate 1:** a release carrying tasks 1.1 and 1.2 deploys a crew that the bootstrap-status parameter, the `Connected` metric and the Kiro console all show connected. The deploy happens outside this repository, on the first deploy of [my-shared-kiro-crew](https://github.com/nikovirtala/my-shared-kiro-crew) or a scratch stack.
 
 ## Phase 2: Upgrades keep the crew's work
 
-Make upgrades and recovery safe: wait for an idle crew before replacing the instance, back the crew up, restore it from a snapshot, and rotate its key without a redeploy. Tasks 2.1 and 2.2 can run side by side once 1.3 is merged.
+Make upgrades and recovery safe: wait for an idle crew before replacing the instance, back the crew up, restore it from a snapshot, rotate its key without a redeploy, and answer whether a release can read its successor's data home (Q-4). Tasks 2.1 and 2.2 can run side by side once 1.2 is merged; 2.3 needs nothing from the construct.
 
-**Gate 2:** on the deployed crew, an upgrade between two Kiro Crew versions completes after the hook waits for idle and keeps the crew's memories and skills; a deploy with `dataVolumeSnapshotId` restores a pre-upgrade snapshot; and the key rotates with the SSM document.
+**Gate 2:** on the deployed crew, an upgrade between two Kiro Crew versions completes after the hook waits for idle and keeps the crew's memories and skills; a deploy with `dataVolumeSnapshotId` restores a pre-upgrade snapshot; the key rotates with the SSM document; and Q-4 is answered for the release pair the construct pins.
 
 ## Handing the work over
 
