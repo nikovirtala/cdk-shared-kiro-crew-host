@@ -2,7 +2,7 @@
 
 An AWS CDK construct that hosts a [shared Kiro Crew](https://kiro.dev/docs/crew/shared-crews/) on one EC2 instance: a pinned Kiro Crew release, connected to its crew with the Crew API key from Secrets Manager, its state on its own volume, reached over Session Manager and the Kiro relay with no inbound ports.
 
-**Status: design.** Nothing is published yet. The design is [docs/design/shared-crew-host.md](docs/design/shared-crew-host.md); the work is tracked as issues under [docs/issues](docs/issues).
+**Status: design.** The package is `@nikovirtala/cdk-shared-kiro-crew-host` on npm; until the construct is built it exports nothing. The design is [docs/design/shared-crew-host.md](docs/design/shared-crew-host.md); the work is tracked as issues under [docs/issues](docs/issues).
 
 ## What it will create
 

@@ -1,8 +1,12 @@
 import { AwsCdkConstructLibraryProject } from "@nikovirtala/projen-constructs";
 import type { TextFile } from "projen";
+import { NpmAccess } from "projen/lib/javascript";
 
 const project = new AwsCdkConstructLibraryProject({
     name: "cdk-shared-kiro-crew-host",
+    packageName: "@nikovirtala/cdk-shared-kiro-crew-host",
+    npmAccess: NpmAccess.PUBLIC,
+    npmProvenance: true,
     description:
         "AWS CDK construct that hosts a shared Kiro Crew on one EC2 instance, reached over SSM Session Manager and the Kiro relay, with no inbound ports.",
     repositoryUrl: "https://github.com/nikovirtala/cdk-shared-kiro-crew-host.git",
