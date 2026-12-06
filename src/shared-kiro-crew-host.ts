@@ -264,8 +264,9 @@ export class SharedKiroCrewHost extends Construct {
     public readonly logGroup: LogGroup;
 
     /**
-     * The alarm on the `Connected` metric being below 1 or missing for 5 minutes. A pipeline can
-     * name it as a CloudFormation rollback trigger.
+     * The alarm on the `Connected` metric being below 1 or missing for 5 minutes. It goes off during
+     * every upgrade, while the old instance is gone and the new one installs, so it is not a
+     * CloudFormation rollback trigger: CloudFormation watches a trigger during the update too.
      */
     public readonly connectedAlarm: Alarm;
 
