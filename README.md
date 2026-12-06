@@ -2,7 +2,7 @@
 
 An AWS CDK construct that hosts a [shared Kiro Crew](https://kiro.dev/docs/crew/shared-crews/) on one EC2 instance: a pinned Kiro Crew release, connected to its crew with the Crew API key from Secrets Manager, its state on its own volume, reached over Session Manager and the Kiro relay with no inbound ports.
 
-**Status: the resources are built, the bootstrap is not.** The package is `@nikovirtala/cdk-shared-kiro-crew-host` on npm. The current release creates every AWS resource that hosts the crew, but its bootstrap is a placeholder that signals failure, so **it brings up no crew and a deployment of it rolls back** until the real bootstrap (task 1.2) ships. The design is [docs/design/shared-crew-host.md](docs/design/shared-crew-host.md), its plan [docs/plan/shared-crew-host.md](docs/plan/shared-crew-host.md); the work is tracked as issues under [docs/issues](docs/issues), and the delivery board is in [docs/delivery](docs/delivery) (open it with `npx serve docs/delivery`).
+**Status: the bootstrap is built.** The package is `@nikovirtala/cdk-shared-kiro-crew-host` on npm. A deploy creates every AWS resource that hosts the crew, and the instance brings the crew up: it attaches and mounts its data volume, installs the pinned Kiro Crew and kiro-cli, writes the Crew API key where the crew reads it, starts the gateway as a user without sudo, signals CloudFormation once the relay lease is connected, and then reports `Connected` every minute. When something fails, the reason is in the bootstrap-status parameter before the stack rolls back. It has not been deployed against a real Crew API key yet: Gate 1 of the plan is that first deploy. Tests, a CI job that runs the real installers on Amazon Linux 2023, and a suite that runs its AWS calls against the AWS Emulator cover the rest. The design is [docs/design/shared-crew-host.md](docs/design/shared-crew-host.md), its plan [docs/plan/shared-crew-host.md](docs/plan/shared-crew-host.md); the work is tracked as issues under [docs/issues](docs/issues), and the delivery board is in [docs/delivery](docs/delivery) (open it with `npx serve docs/delivery`).
 
 ## Usage
 
@@ -22,8 +22,10 @@ new SharedKiroCrewHost(this, "Crew", {
   vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS, availabilityZones: ["eu-north-1a"] },
   apiKeySecret: secretsmanager.Secret.fromSecretNameV2(this, "Key", "kiro-crew/api-key"),
   kiroRegion: KiroRegion.EU_CENTRAL_1,
-  kiroCrewVersion: "0.16.0",
-  kiroCliVersion: "<pinned kiro-cli version>",
+  kiroCrewVersion: "0.14.2",
+  kiroCliVersion: "3.8.2",
+  // The SHA-256 of the kiro-cli zip for the instance's architecture (see "Finding the kiro-cli checksum").
+  kiroCliSha256: "29649dc29eaed38248d974d180682a1b41b96b64fc2b09ba365bdd23a9cdaa67",
 });
 ```
 
@@ -37,8 +39,9 @@ The subnet's route must reach the internet (a NAT gateway, or a public IP with `
 | `vpcSubnets` | required | Selects the one subnet for the instance and the data volume. A selection that resolves to anything but exactly one subnet is refused. |
 | `apiKeySecret` | required | The secret that holds the Crew API key. The instance role may read only this secret. |
 | `kiroRegion` | required | The Region of your Kiro profile: `US_EAST_1`, `EU_CENTRAL_1` or `EU_WEST_1`. Independent of the Region the stack is deployed in. |
-| `kiroCrewVersion` | required | The exact Kiro Crew release to install. |
-| `kiroCliVersion` | required | The exact kiro-cli release to install beside it. |
+| `kiroCrewVersion` | required | The exact Kiro Crew release to install, as `X.Y.Z`. The newest one Kiro Crew's stable channel serves to `cli.sh --version` was 0.14.2 on 6 December 2026. |
+| `kiroCliVersion` | required | The exact kiro-cli release to install beside it, as `X.Y.Z`. |
+| `kiroCliSha256` | required | The SHA-256, as 64 lowercase hex characters, of the kiro-cli zip for the instance's architecture. The bootstrap refuses a download whose digest differs. |
 | `instanceType` | `m7g.xlarge` | The instance type. Its architecture must match `architecture`. |
 | `architecture` | `InstanceArchitecture.ARM_64` | The instance's CPU architecture. |
 | `machineImageId` | latest Amazon Linux 2023, cached in `cdk.context.json` | The image to launch. The cached lookup needs a stack with a concrete account and Region and records the account id in the context file, so a public repository passes an image id. |
@@ -47,7 +50,7 @@ The subnet's route must reach the internet (a NAT gateway, or a public IP with `
 | `permissionsBoundary` | one the construct creates | The instance role's permissions boundary. The created one allows exactly what the role needs. |
 | `logRetention` | `RetentionDays.ONE_MONTH` | How long the log group keeps the bootstrap log and the gateway's journal. |
 | `bootstrapTimeout` | `Duration.minutes(30)` | How long the group waits for the success signal, on create and on every update. At most 60 minutes. |
-| `installerSha256` | not pinned | The SHA-256 the Kiro Crew installer script must have. |
+| `installerSha256` | not pinned | The SHA-256, as 64 lowercase hex characters, that the Kiro Crew installer script (`https://download.crew.kiro.dev/cli.sh`) must have. |
 | `associatePublicIpAddress` | `false` | Whether the instance gets a public IP address. |
 
 The construct exposes the `group`, `launchTemplate`, `role`, `permissionsBoundary`, `securityGroup`, `dataVolume`, `apiKeySecret`, `bootstrapStatusParameter`, `logGroup`, `connectedAlarm`, `noInstanceAlarm` and `sessionManagerCommand` as properties. A pipeline can name `connectedAlarm` as a CloudFormation rollback trigger.
@@ -62,12 +65,24 @@ The construct exposes the `group`, `launchTemplate`, `role`, `permissionsBoundar
 | `BootstrapStatusParameterName` | `/<stack name>/<construct id>/bootstrap-status`, which holds `pending`, then the bootstrap's status or the reason it failed |
 | `SessionManagerCommand` | A command that opens a Session Manager shell on the group's instance. It looks the instance up from the group, because the instance id changes on every update. |
 
-## What it will create
+### Finding the kiro-cli checksum
+
+The bootstrap installs the musl build of kiro-cli, which has no dependency on the system's glibc. The checksum is that of the zip for the instance's architecture: `kirocli-aarch64-linux-musl.zip` for the default `arm64`, `kirocli-x86_64-linux-musl.zip` for `x86_64`. Kiro publishes each next to the zip:
+
+```sh
+curl -fsSL https://prod.download.cli.kiro.dev/stable/3.8.2/kirocli-aarch64-linux-musl.zip.sha256
+```
+
+`https://prod.download.cli.kiro.dev/stable/latest/manifest.json` lists the digests of the latest release as well. Raising `kiroCliVersion` means raising `kiroCliSha256` with it.
+
+## What it creates
 
 - An Auto Scaling group of one Amazon Linux 2023 instance, upgraded by terminating the old instance before launching the new one
 - An encrypted data volume holding the crew's data home, attached by the instance at boot, snapshotted daily and before every version change
 - An instance role capped by a permissions boundary, a security group with no inbound rules, and a log group for the bootstrap and the gateway
 - A `Connected` metric published every minute, with alarms on it and on the group having no instance
+
+The instance runs one script, `/usr/local/sbin/kiro-crew-host`, which the user data carries gzipped and runs with `bootstrap`. Its subcommands are `bootstrap`, `run`, `write-keys`, `publish-connected` and `block-imds`. Its log is `/var/log/crew-bootstrap.log` and the gateway's output `/var/log/kirocrew-gateway.log`; the CloudWatch agent ships both to the log group. The `crew` user that runs the gateway has no sudo, and the firewall refuses it the instance metadata service.
 
 ## What stays with a person
 
@@ -93,8 +108,10 @@ The project is generated by [projen](https://projen.io) with [@nikovirtala/proje
 ```sh
 pnpm install
 pnpm exec projen          # synthesize the project files
-pnpm exec projen build    # compile with jsii, test, package
+pnpm exec projen build    # ShellCheck the bootstrap, compile with jsii, test, package
 ```
+
+The bootstrap script, `src/assets/bootstrap.sh`, is tested three ways. `test/bootstrap.test.ts` sources it with `aws`, `kirocrew`, `curl`, `systemctl`, `mount` and the other tools stubbed. `test/emulator.test.ts` runs its AWS calls against the [AWS Emulator](https://docs.aws.amazon.com/emulator/latest/userguide/) and is skipped, with a warning, when `aws-emulator` is not on `PATH`. The `real-installers` workflow runs `test/real-installers.sh` in an `amazonlinux:2023` container, so that dnf, Kiro Crew's installer, kiro-cli and mise run for real; start it by hand from the Actions tab with a Kiro Crew version.
 
 ## License
 

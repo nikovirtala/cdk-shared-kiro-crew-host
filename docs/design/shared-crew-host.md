@@ -18,7 +18,7 @@ This project builds **`cdk-shared-kiro-crew-host`**, a published AWS CDK constru
 ### Sources
 
 - Kiro Crew docs: [Shared Kiro Crew](https://kiro.dev/docs/crew/shared-crews/), [Multi-instance](https://kiro.dev/docs/crew/features/multi-instance/), [Running 24/7](https://kiro.dev/docs/crew/running-24-7/), [0.14 changelog](https://kiro.dev/changelog/crew/0-14/), [Shared Kiro Crew blog](https://kiro.dev/blog/crew-for-teams/)
-- Kiro Crew repository, read at commit `425834ce` (version 0.16.0): `src/kiro_crew/docs/remote-crew.md` ("Hosting this Crew on the relay", "Behind a firewall or proxy"), `src/kiro_crew/docs/secrets-vault.md`, `src/kiro_crew/config/integration_sections.py` (`tunnel.relay_lease_credential`), `src/kiro_crew/config/sections_agent.py` (`agent.kas_api_key_sign_in`), `cli.sh`, `src/kiro_crew/cloud/templates/kirocrew-ec2.yaml`, `src/kiro_crew/cloud/sizes.py`
+- Kiro Crew repository, read at commit `425834ce` (version 0.16.0), and at the `v0.14.2` tag for what task 1.2 pins: `src/kiro_crew/docs/remote-crew.md` ("Hosting this Crew on the relay", "Behind a firewall or proxy"), `src/kiro_crew/docs/secrets-vault.md`, `src/kiro_crew/config/integration_sections.py` (`tunnel.relay_lease_credential`), `src/kiro_crew/config/sections_agent.py` (`agent.kas_api_key_sign_in`), `cli.sh`, `src/kiro_crew/cloud/templates/kirocrew-ec2.yaml`, `src/kiro_crew/cloud/sizes.py`
 - Kiro docs: [Supported regions](https://kiro.dev/docs/enterprise/supported-regions/), [Authentication](https://kiro.dev/docs/getting-started/authentication/)
 - AWS: [AutoScalingRollingUpdate policy](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-updatepolicy.html), [Data Lifecycle Manager](https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-lifecycle.html)
 
@@ -144,10 +144,23 @@ The instance role may call:
 | `autoscaling:CompleteLifecycleAction` | The construct's own group |
 | `cloudformation:SignalResource` | The construct's stack: `cfn-signal` runs with the role's credentials, and the group's creation and update wait for its signal |
 | `cloudwatch:PutMetricData` | `*`, only with `cloudwatch:namespace = KiroCrewHost` |
-| CloudWatch Logs writes | The construct's log group |
+| CloudWatch Logs writes (`logs:CreateLogStream`, `logs:PutLogEvents`) | The construct's log group. The CloudWatch agent needs no more: it creates its stream and puts events, and calls `logs:DescribeLogGroups` and `logs:PutRetentionPolicy` only when its configuration sets `retention_in_days`, which the bootstrap's does not (the log group carries the retention) |
 | `AmazonSSMManagedInstanceCore` | As Session Manager requires |
 
 The group also replaces an instance that fails its EC2 status checks, in the same Availability Zone, because the volume can only follow there.
+
+### What the bootstrap settled
+
+Task 1.2 read Kiro Crew's source and ran its installers, and settled these questions the design left open. The release is the newest one the stable channel's signed manifest serves to `cli.sh --version`, **0.14.2** on 6 December 2026; the repository's `main` is at 0.16.0, but no stable manifest for 0.14.3 or later exists yet, so the construct's examples pin 0.14.2.
+
+- **Connected.** `GET /api/tunnel/status` answers `{"state", "url", "error", "uptime", "reconnect_attempt", "reason"}` and needs a dashboard credential: `?token=` with the link token that `kirocrew token` prints (a bearer header is accepted only on `/v1/` paths). The token is minted as `crew`, once per read, because the route verifies that the caller owns the gateway. The lease is **connected** when `state` is `connected` (`url` holds the relay address then). It is **refused** when `state` is `error` (the lease service answered 401, or the crew's identity is disabled: the client stopped) or when `error` begins "the lease service refused" while `state` stays `reconnecting` (an `AccessDeniedException`: remote access off for the account, or a key the service does not accept; the client retries after 15 minutes). Anything else is waiting: `starting`, or `reconnecting` with the reason for the retry. A key file that does not exist yet reads as waiting. The bootstrap fails at once on a refusal and at the deadline on waiting. The `cannot_host_yet` flag exists in the client's snapshot, but the endpoint does not return it.
+- **The lease credential.** A file named by `tunnel.relay_lease_credential` works with `tunnel.relay_lease_token_type = API_KEY`: the client reads the file, which must hold one line of printable ASCII, on every renewal. A Shared Crew with its key set hosts without `remote-control on`.
+- **The engine route.** `agent.kas_api_key_sign_in` only changes how Kiro Crew's own engine signs in, and the engine is the route only with `agent.kas_bundle` on (or when Kiro Crew has its own sign-in, which this host never has). With kiro-cli installed and `KIRO_API_KEY` set, Kiro Crew would otherwise use kiro-cli. The bootstrap therefore sets both, as ADR `s1yvq01m` intends, and a crew can still pick kiro-cli as a bot's backend. The installer puts the engine under the data home, so it runs after the mount.
+- **The kiro-cli build.** The musl zip, as upstream's template uses. For 3.8.2 the glibc build also starts on Amazon Linux 2023's glibc 2.34, so upstream's remark that the glibc build needs 2.39 holds for 2.37.1 but not for this release; the musl build stays because it does not depend on the system's glibc at all. Its installer takes no `--no-confirm` in 3.8.2, so the bootstrap tries it plain first and with the flag second, and checks the binary.
+- **The port** is set in the unit with `KIROCREW_PORT=5476`, as upstream does.
+- **Packages the installers need.** `openssl` for the signed manifest, `libstdc++` for the engine's Node, `unzip` for kiro-cli, `util-linux` for `runuser`, and `iptables-nft` for the metadata rule; they are in the base packages beside `aws-cfn-bootstrap` and `amazon-cloudwatch-agent`.
+- **User data.** The script is gzipped and base64-encoded in the user data (about 8 KB of 16 KB), with the gzip header's time and operating system bytes fixed, so two synths give identical user data. The env file also carries `CONSTRUCT_PATH`, the value of the `KiroCrewHost` tag, for the snapshot's tags.
+- **The gateway's output** goes to `/var/log/kirocrew-gateway.log` through the unit (`StandardOutput=append:`), rotated by logrotate with `copytruncate`, because the CloudWatch agent reads files, not the journal.
 
 ### Coming up, and proving it
 
@@ -173,8 +186,9 @@ new SharedKiroCrewHost(this, "Crew", {
   vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS, availabilityZones: ["eu-north-1a"] },
   apiKeySecret: secretsmanager.Secret.fromSecretNameV2(this, "Key", "kiro-crew/api-key"),
   kiroRegion: KiroRegion.EU_CENTRAL_1,
-  kiroCrewVersion: "0.16.0",
-  kiroCliVersion: "<pinned>",
+  kiroCrewVersion: "0.14.2",
+  kiroCliVersion: "3.8.2",
+  kiroCliSha256: "<the zip's SHA-256 for the instance's architecture>",
   // optional: instanceType, architecture, machineImageId, dataVolumeSize, dataVolumeSnapshotId,
   // extraPackages, permissionsBoundary, snapshotRetention, logRetention, bootstrapTimeout,
   // installerSha256, associatePublicIpAddress
