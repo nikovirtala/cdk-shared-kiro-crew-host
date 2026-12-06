@@ -9,10 +9,13 @@ An AWS CDK construct that hosts a [shared Kiro Crew](https://kiro.dev/docs/crew/
 - An Auto Scaling group of one Amazon Linux 2023 instance, upgraded by terminating the old instance before launching the new one
 - An encrypted data volume holding the crew's data home, attached by the instance at boot, snapshotted daily and before every version change
 - An instance role capped by a permissions boundary, a security group with no inbound rules, and a log group for the bootstrap and the gateway
+- A `Connected` metric published every minute, with alarms on it and on the group having no instance
 
 ## What stays with a person
 
 Creating the crew, its Crew API key and its users happens in **AWS Console → Kiro → Shared Crew**, and MCP tools must be **On** in **AWS Console → Kiro → Controls**. The construct takes the key as a Secrets Manager secret.
+
+The data volume is retained when a stack is deleted or its first create fails. After a failed first deploy, delete the empty volume it left (tagged with the construct's id) before deploying again; to bring an existing crew back, pass a snapshot of its volume as `dataVolumeSnapshotId`.
 
 ## Prior art
 
