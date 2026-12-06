@@ -66,6 +66,32 @@ put_status() {
     --overwrite --value "$1" >/dev/null || warn "could not write $BOOTSTRAP_STATUS_PARAMETER"
 }
 
+json_escape() { # the text is ASCII with newlines (see `ascii`)
+  local s=${1//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "${s//$'\n'/\\n}"
+}
+
+# put_failure_log <text>: the reason, as one event in this boot's `<instance id>/failure` stream of the
+# construct's log group (CH-41). The stack deletes the status parameter when a first create rolls back;
+# the log group is retained. Only the AWS CLI and curl, which the image ships, are used: not the
+# CloudWatch agent and not a package from the first step. A failure here only warns.
+put_failure_log() {
+  local text=$1 who stream out
+  [ -n "${LOG_GROUP_NAME:-}" ] || { warn "LOG_GROUP_NAME is not set, so the reason is not written to the log group"; return 0; }
+  if who=$(IMDS_MAX_TIME=5 imds instance-id 2>/dev/null) && [ -n "$who" ]; then
+    stream=$who/failure
+  else
+    who=$(uname -n)-$(cat "$(rp /proc/sys/kernel/random/boot_id)" 2>/dev/null || echo unknown-boot)
+    stream=$who/failure
+    text="the instance id could not be read from the metadata service; this stream is named from the host name and the boot id"$'\n'$text
+  fi
+  # A stream that exists is fine: a reboot can fail twice.
+  out=$(aws logs create-log-stream --region "$AWS_REGION" --log-group-name "$LOG_GROUP_NAME" --log-stream-name "$stream" 2>&1) ||
+    case $out in *ResourceAlreadyExistsException*) ;; *) warn "could not create the log stream $stream in $LOG_GROUP_NAME: $out" ;; esac
+  aws logs put-log-events --region "$AWS_REGION" --log-group-name "$LOG_GROUP_NAME" --log-stream-name "$stream" \
+    --log-events "[{\"timestamp\":$(date +%s%3N),\"message\":\"$(json_escape "$text")\"}]" >/dev/null ||
+    warn "could not write the reason to the log stream $stream in $LOG_GROUP_NAME"
+}
+
 signal() { # signal <true|false> <reason>
   for _ in 1 2 3; do
     "$(rp /opt/aws/bin/cfn-signal)" --success "$1" --reason "$2" --stack "$STACK_NAME" \
@@ -75,7 +101,7 @@ signal() { # signal <true|false> <reason>
   return 1
 }
 
-# fail <message>: the reason goes to the status parameter first, then the failure signal.
+# fail <message>: the reason goes to the status parameter and the log group first, then the failure signal.
 fail() {
   [ -n "${FAILING:-}" ] && exit 1
   FAILING=1
@@ -89,6 +115,7 @@ fail() {
   room=$((4000 - $(printf '%s' "$body" | wc -c)))
   tail=$(tail -n 40 "$(rp "$LOG_FILE")" 2>/dev/null | ascii | tail -c "$room")
   put_status "$body$tail"
+  put_failure_log "$body$tail"
   # After the success signal the stack is complete: a later failure (a key rotation) only reports.
   [ -e "$(rp "$STATE/signalled")" ] ||
     signal false "$(printf '%s' "$1" | ascii | tr '\n' ' ' | cut -c1-200)" || warn "could not send the failure signal"
@@ -206,8 +233,8 @@ EOF
 
 imds() {
   local t
-  t=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 120' http://169.254.169.254/latest/api/token) &&
-    curl -fsS -H "X-aws-ec2-metadata-token: $t" "http://169.254.169.254/latest/meta-data/$1"
+  t=$(curl -fsS --max-time "${IMDS_MAX_TIME:-0}" -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 120' http://169.254.169.254/latest/api/token) &&
+    curl -fsS --max-time "${IMDS_MAX_TIME:-0}" -H "X-aws-ec2-metadata-token: $t" "http://169.254.169.254/latest/meta-data/$1"
 }
 
 volume_device() { echo "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${DATA_VOLUME_ID//-/}"; }

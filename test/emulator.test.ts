@@ -118,6 +118,7 @@ describe.skipIf(!available)("the bootstrap's AWS calls against the AWS Emulator"
             "Instances[0].InstanceId",
         );
         aws("ssm", "put-parameter", "--name", "/Stack/Crew/bootstrap-status", "--type", "String", "--value", "pending");
+        aws("logs", "create-log-group", "--log-group-name", "Stack-CrewLogGroup");
 
         h = new Harness(
             { API_KEY_SECRET_ARN: secret, DATA_VOLUME_ID: volumeId, AWS_REGION: "us-east-1" },
@@ -199,6 +200,50 @@ describe.skipIf(!available)("the bootstrap's AWS calls against the AWS Emulator"
         h.run('put_status "connected: 0.14.2 2026-12-06T12:00:00Z"');
         expect(parameter()).toBe("connected: 0.14.2 2026-12-06T12:00:00Z");
     });
+
+    test("CH-41 a failure writes <instance id>/failure in the log group, read back with get-log-events", () => {
+        const instance = readFileSync(join(h.stubs, "instance-id"), "utf8");
+        const r = h.run('fail "the relay refused the lease (HTTP 401): check the key"');
+        expect(r.status).toBe(1);
+        expect(`${r.stdout}${r.stderr}`).not.toContain("WARNING");
+        const streams = aws(
+            "logs",
+            "describe-log-streams",
+            "--log-group-name",
+            "Stack-CrewLogGroup",
+            "--query",
+            "logStreams[*].logStreamName",
+        );
+        expect(streams.split("\t")).toContain(`${instance}/failure`);
+        const messages = aws(
+            "logs",
+            "get-log-events",
+            "--log-group-name",
+            "Stack-CrewLogGroup",
+            "--log-stream-name",
+            `${instance}/failure`,
+            "--query",
+            "events[*].message",
+        );
+        expect(messages).toContain("failed: the relay refused the lease (HTTP 401): check the key");
+        expect(messages).toContain("last error:");
+        expect(messages).not.toContain(KEY);
+        // The same text is in the parameter.
+        expect(messages.split("\t").at(-1)).toBe(parameter());
+        // A second failure on the same boot finds the stream, and adds an event to it.
+        expect(h.run('fail "second failure"').status).toBe(1);
+        const count = aws(
+            "logs",
+            "get-log-events",
+            "--log-group-name",
+            "Stack-CrewLogGroup",
+            "--log-stream-name",
+            `${instance}/failure`,
+            "--query",
+            "length(events)",
+        );
+        expect(Number(count)).toBeGreaterThanOrEqual(2);
+    }, 60_000);
 
     test("it puts the Connected metric under KiroCrewHost with the ConstructId dimension", () => {
         const r = h.run("publish_connected");

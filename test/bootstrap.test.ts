@@ -138,6 +138,122 @@ describe("CH-5 a failed bootstrap writes the last error and the log tail before 
     });
 });
 
+describe("CH-41 a failed bootstrap writes its reason to its own stream in the log group before it signals failure", () => {
+    const LOG_GROUP = "--log-group-name Stack-CrewLogGroup";
+
+    test("CH-41 fail creates <instance id>/failure and puts one event, after the parameter and before the signal", () => {
+        const h = new Harness();
+        const r = h.run('fail "the Kiro Crew installer exited with status 1"');
+        expect(r.status).toBe(1);
+        const [create] = h.called("aws logs create-log-stream");
+        expect(create).toContain(`--region eu-north-1 ${LOG_GROUP} --log-stream-name i-0abc123/failure`);
+        expect(h.called("aws logs put-log-events")).toHaveLength(1);
+        expect(h.called("aws logs put-log-events")[0]).toContain(`${LOG_GROUP} --log-stream-name i-0abc123/failure`);
+        const put = h.indexOf("aws ssm put-parameter");
+        const createAt = h.indexOf("aws logs create-log-stream");
+        const putAt = h.indexOf("aws logs put-log-events");
+        const signal = h.indexOf("cfn-signal --success false");
+        expect(put).toBeGreaterThanOrEqual(0);
+        expect(createAt).toBeGreaterThan(put);
+        expect(putAt).toBeGreaterThan(createAt);
+        expect(signal).toBeGreaterThan(putAt);
+    });
+
+    test("CH-41 the event holds the text the parameter gets, with its newlines, quotes and backslashes intact", () => {
+        const h = new Harness();
+        h.write(h.path("/var/log/crew-bootstrap.log"), 'curl: (22) error "403" for C:\\path\nprogress\n');
+        h.run(`m='could not download "cli.sh" from https://x.example/a,b'; fail "$m"`);
+        const events = h.events();
+        expect(events).toHaveLength(1);
+        expect(events[0].message).toBe(h.value("ssm", "put-parameter"));
+        expect(events[0].message).toContain('could not download "cli.sh" from https://x.example/a,b');
+        expect(events[0].message).toContain("last error: curl: (22)");
+        expect(events[0].message.split("\n").length).toBeGreaterThan(3);
+        expect(Math.abs(events[0].timestamp - Date.now())).toBeLessThan(60_000);
+    });
+
+    test("CH-41 the event never holds the key, though the key file and the .env are written first", () => {
+        const h = new Harness();
+        mounted(h, HOME_DATA);
+        h.aws("secretsmanager", "get-secret-value", `kiro-crew/api-key\t${KEY}`);
+        const r = h.run('write_keys; fail "the relay refused the lease"');
+        expect(r.status).toBe(1);
+        expect(h.read("/var/lib/crew/lease-key")).toContain(KEY);
+        expect(h.events()[0].message).toContain("failed: the relay refused the lease");
+        expect(JSON.stringify(h.events())).not.toContain(KEY);
+        expect(
+            h
+                .callLog()
+                .filter((l) => l.startsWith("aws logs"))
+                .join("\n"),
+        ).not.toContain(KEY);
+    });
+
+    test("CH-41 a stream that exists already is fine: the event is still put, and the signal goes out", () => {
+        const h = new Harness();
+        h.awsFails("logs", "create-log-stream", 254);
+        h.touch(
+            "aws/logs_create-log-stream.err",
+            "An error occurred (ResourceAlreadyExistsException) when calling the CreateLogStream operation: The specified log stream already exists\n",
+        );
+        const r = h.run('fail "second failure after a reboot"');
+        expect(r.status).toBe(1);
+        expect(h.events()[0].message).toContain("failed: second failure after a reboot");
+        expect(h.log()).not.toContain("could not create the log stream");
+        expect(h.called("cfn-signal --success false")).toHaveLength(1);
+    });
+
+    test("CH-41 a failing logs call only warns: the other call is still tried and the signal still goes out", () => {
+        for (const op of ["create-log-stream", "put-log-events"]) {
+            const h = new Harness();
+            h.awsFails("logs", op, 254);
+            h.touch(
+                "aws/logs_" + op + ".err",
+                "An error occurred (AccessDeniedException) when calling the operation\n",
+            );
+            const r = h.run('fail "the Kiro Crew installer exited with status 1"');
+            expect(r.status, op).toBe(1);
+            expect(h.called("aws ssm put-parameter"), op).toHaveLength(1);
+            expect(h.called("aws logs put-log-events"), op).toHaveLength(1);
+            expect(h.called("cfn-signal --success false"), op).toHaveLength(1);
+            expect(`${r.stdout}${h.log()}`, op).toContain("WARNING: could not");
+        }
+    });
+
+    test("CH-41 an unreadable instance id still writes a stream, named from the host and the boot, and the event says so", () => {
+        const h = new Harness();
+        h.touch("imds-down");
+        h.write(h.path("/proc/sys/kernel/random/boot_id"), "0a1b2c3d-1111-2222-3333-444455556666\n");
+        const r = h.run('fail "could not read the instance id from the metadata service"');
+        expect(r.status).toBe(1);
+        const [create] = h.called("aws logs create-log-stream");
+        const stream = create.split("--log-stream-name ")[1];
+        expect(stream).toMatch(/^.+-0a1b2c3d-1111-2222-3333-444455556666\/failure$/);
+        expect(stream).not.toContain("i-0abc123");
+        const [event] = h.events();
+        expect(event.message).toContain("the instance id could not be read from the metadata service");
+        expect(event.message).toContain("failed: could not read the instance id from the metadata service");
+        expect(h.called("cfn-signal --success false")).toHaveLength(1);
+    });
+
+    test("CH-41 it needs neither the CloudWatch agent nor a package: only aws and the metadata service", () => {
+        const h = new Harness();
+        h.run('fail "x"');
+        const used = h.callLog().map((l) => l.split(" ")[0]);
+        expect(used).not.toContain("amazon-cloudwatch-agent-ctl");
+        expect(used).not.toContain("dnf");
+        expect(h.exists("/opt/aws/amazon-cloudwatch-agent/etc/kiro-crew-host.json")).toBe(false);
+    });
+
+    test("CH-41 the failure after the success signal is written to the log group too, without a second signal", () => {
+        const h = new Harness();
+        h.write(h.path("/var/lib/kiro-crew-host/signalled"), "");
+        h.run('fail "key rotation failed"');
+        expect(h.events()[0].message).toContain("failed: key rotation failed");
+        expect(h.called("cfn-signal")).toHaveLength(0);
+    });
+});
+
 describe("the deadline", () => {
     test("the deadline is the first start plus BOOTSTRAP_TIMEOUT minus two minutes, kept across reboots", () => {
         const h = new Harness();

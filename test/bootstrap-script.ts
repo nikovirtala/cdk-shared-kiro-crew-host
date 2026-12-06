@@ -60,11 +60,16 @@ pop_seq() { local f=$1 first; first=$(head -n1 "$f"); [ "$(wc -l < "$f")" -gt 1 
 
 const STUBS: Record<string, string> = {
     // aws <service> <op> ...: output from stubs/aws/<service>_<op>.seq (one answer per line, the last repeats);
-    // the exit status from <service>_<op>.rc; the --value argument is kept in <service>_<op>.value.
+    // the exit status from <service>_<op>.rc; the --value argument is kept in <service>_<op>.value and the
+    // --log-events argument in <service>_<op>.events.
     aws: `
 key=$1_$2
 prev=
-for a in "$@"; do [ "$prev" = --value ] && printf '%s' "$a" > "$S/aws/$key.value"; prev=$a; done
+for a in "$@"; do
+  [ "$prev" = --value ] && printf '%s' "$a" > "$S/aws/$key.value"
+  [ "$prev" = --log-events ] && printf '%s' "$a" > "$S/aws/$key.events"
+  prev=$a
+done
 [ -e "$S/aws/$key.rc" ] && { cat "$S/aws/$key.err" 2>/dev/null >&2; exit "$(cat "$S/aws/$key.rc")"; }
 [ -e "$S/aws/$key.seq" ] && pop_seq "$S/aws/$key.seq"
 exit 0`,
@@ -73,7 +78,7 @@ exit 0`,
 out=; url=
 while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
 case "$url" in
-  *latest/api/token) body=token ;;
+  *latest/api/token) [ -e "$S/imds-down" ] && exit 7; body=token ;;
   *meta-data/instance-id) body=$(cat "$S/instance-id") ;;
   *api/tunnel/status*) [ -e "$S/gateway-down" ] && exit 7; body=$(pop_seq "$S/status.seq") ;;
   http://127.0.0.1:*/) [ -e "$S/gateway-down" ] && exit 7; body=ok ;;
@@ -272,6 +277,11 @@ export class Harness {
 
     value(service: string, op: string): string {
         return readFileSync(join(this.stubs, "aws", `${service}_${op}.value`), "utf8");
+    }
+
+    /** The events the last `aws logs put-log-events` was given. */
+    events(): { timestamp: number; message: string }[] {
+        return JSON.parse(readFileSync(join(this.stubs, "aws", "logs_put-log-events.events"), "utf8"));
     }
 
     log(): string {
