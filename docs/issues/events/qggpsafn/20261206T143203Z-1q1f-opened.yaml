@@ -1,0 +1,18 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M95W9R577HA0SWQAPDXK1Q1F
+subject: qggpsafn
+type: opened
+at: 2026-12-06T14:32:03Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: 2.1 Wait for idle before an upgrade, back up and restore the crew
+  template: task
+  template_version: 1
+  parent: 680bgkea
