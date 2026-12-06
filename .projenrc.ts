@@ -1,5 +1,5 @@
-import type { TextFile } from "projen";
 import { AwsCdkConstructLibraryProject } from "@nikovirtala/projen-constructs";
+import type { TextFile } from "projen";
 
 const project = new AwsCdkConstructLibraryProject({
     name: "cdk-shared-kiro-crew-host",
