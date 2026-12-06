@@ -153,6 +153,7 @@ describe.skipIf(!available)("the bootstrap's AWS calls against the AWS Emulator"
     });
 
     test("it waits for the volume to be released, attaches it to its own instance, and finds it attached on a reboot", () => {
+        const mine = readFileSync(join(h.stubs, "instance-id"), "utf8");
         // Another instance holds the volume; it is released two seconds into the wait.
         const other = aws(
             "ec2",
@@ -164,11 +165,12 @@ describe.skipIf(!available)("the bootstrap's AWS calls against the AWS Emulator"
             "--query",
             "Instances[0].InstanceId",
         );
+        // A new instance is pending for a moment, and a pending instance cannot take a volume.
+        aws("ec2", "wait", "instance-running", "--instance-ids", other, mine);
         aws("ec2", "attach-volume", "--volume-id", volumeId, "--instance-id", other, "--device", "/dev/sdf");
         expect(aws("ec2", "describe-volumes", "--volume-ids", volumeId, "--query", "Volumes[0].State")).toBe("in-use");
         const r = h.run(`( sleep 2; aws ec2 detach-volume --volume-id ${volumeId} >/dev/null ) & attach_volume; wait`);
         expect(r.status, r.stderr).toBe(0);
-        const mine = readFileSync(join(h.stubs, "instance-id"), "utf8");
         expect(
             aws("ec2", "describe-volumes", "--volume-ids", volumeId, "--query", "Volumes[0].Attachments[0].InstanceId"),
         ).toBe(mine);
