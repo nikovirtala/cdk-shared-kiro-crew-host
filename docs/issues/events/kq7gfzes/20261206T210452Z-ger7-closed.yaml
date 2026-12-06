@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M96JS0D27XTH9JKEPEC1GER7
+subject: kq7gfzes
+type: closed
+at: 2026-12-06T21:04:52Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+reason: done
+data:
+  resolution: done
