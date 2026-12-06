@@ -1,0 +1,17 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01M95GQXGMF01P0XFEBMWXEXHZ
+subject: q27z7nc7
+type: proposed
+at: 2026-12-06T11:10:04Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: Wait for idle sessions before an upgrade terminates the instance
+  template: nygard
+  template_version: 1
