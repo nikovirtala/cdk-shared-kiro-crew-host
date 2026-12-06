@@ -144,7 +144,7 @@ The instance role may call:
 | `autoscaling:CompleteLifecycleAction` | The construct's own group |
 | `cloudformation:SignalResource` | The construct's stack: `cfn-signal` runs with the role's credentials, and the group's creation and update wait for its signal |
 | `cloudwatch:PutMetricData` | `*`, only with `cloudwatch:namespace = KiroCrewHost` |
-| CloudWatch Logs writes (`logs:CreateLogStream`, `logs:PutLogEvents`) | The construct's log group. The CloudWatch agent needs no more: it creates its stream and puts events, and calls `logs:DescribeLogGroups` and `logs:PutRetentionPolicy` only when its configuration sets `retention_in_days`, which the bootstrap's does not (the log group carries the retention) |
+| CloudWatch Logs writes (`logs:CreateLogStream`, `logs:PutLogEvents`) | The construct's log group (its ARN ends in `:*`, so it covers every stream, the bootstrap's `<instance id>/failure` included, CH-41). The CloudWatch agent needs no more: it creates its stream and puts events, and calls `logs:DescribeLogGroups` and `logs:PutRetentionPolicy` only when its configuration sets `retention_in_days`, which the bootstrap's does not (the log group carries the retention) |
 | `AmazonSSMManagedInstanceCore` | As Session Manager requires |
 
 The group also replaces an instance that fails its EC2 status checks, in the same Availability Zone, because the volume can only follow there.
@@ -168,7 +168,12 @@ The bootstrap is a systemd one-shot written by the user data, so a reboot during
 
 Success is two conditions, polled for up to `bootstrapTimeout` (default 30 minutes, at most 60, for the first install's memory-model download): the gateway answers on its loopback port, and its tunnel status reports the relay lease connected. Then the bootstrap runs `cfn-signal` for the group. Connected is what the running gateway's tunnel status endpoint on loopback, `/api/tunnel/status`, reports, read with a token from `kirocrew token` (ADR `ft52qpx1`). `kirocrew remote-control status` would not do: it reads only the stored sign-in and reports "on" while a lease is refused. The console's **Healthy / Connected** view has no API.
 
-A resource signal carries no reason: `SignalResource` takes only the status and a unique id. Upstream's template gets its reason into the stack events by signalling a WaitCondition instead, which works for a single instance created once but not for a group updated many times. So on failure the bootstrap writes the last error line and the tail of its log to an SSM parameter, `/<stack>/<construct id>/bootstrap-status`, before it signals failure, and the same text is in the log group. The parameter outlives the instance, and the stack exposes its name as an output, so the reason is one `aws ssm get-parameter` away after the instance is gone.
+A resource signal carries no reason: `SignalResource` takes only the status and a unique id. Upstream's template gets its reason into the stack events by signalling a WaitCondition instead, which works for a single instance created once but not for a group updated many times. So on failure the bootstrap writes the last error line and the tail of its log to an SSM parameter, `/<stack>/<construct id>/bootstrap-status`, and to its own stream in the log group, `<instance id>/failure`, before it signals failure (CH-5, CH-41). The stack exposes the parameter's name as an output, so the reason is one `aws ssm get-parameter` away once the instance is gone, but the parameter belongs to the stack: when a first create rolls back, CloudFormation deletes it. The log group is retained (CH-41), so the reason survives every failure. The failure stream is written with the AWS CLI alone, not the CloudWatch agent, so it holds the reason from the first step on; the `bootstrap` stream holds it too, but only once the agent has started. When the instance id cannot be read from the metadata service, the stream is named from the host name and the boot id, and the event says so.
+
+| Failure | Where the reason is afterwards |
+| --- | --- |
+| A first create (rolled back) | The log group's `<instance id>/failure` stream, and its `bootstrap` stream once the agent has started. The parameter is gone with the stack. |
+| An update | The same streams, and the parameter, which the rollback does not touch. |
 
 After the signal, a systemd timer checks the tunnel status every minute and publishes `Connected` (1 or 0) to CloudWatch under the namespace `KiroCrewHost` with the construct's id as a dimension. The construct creates an alarm on it (0 or missing for 5 minutes) beside the alarm on the group having no instance in service. That needs `cloudwatch:PutMetricData`, limited to that namespace with the `cloudwatch:namespace` condition key.
 
@@ -215,6 +220,7 @@ The construct exposes the group, the role, the data volume, the log group, the b
 | CH-40 | The repository's CI MUST start release N on a data home written by release N+1 for each supported release pair. |
 | CH-4 | The bootstrap MUST signal success only after the gateway answers on its loopback port and the relay lease is connected. |
 | CH-5 | A failed bootstrap MUST write the last error line and the tail of its log to the bootstrap-status parameter before it signals failure. |
+| CH-41 | A failed bootstrap MUST write its failure reason to its own stream in the construct's log group before it signals failure, and the log group MUST be retained when the stack is deleted or its create rolls back. |
 | CH-6 | The construct MUST create the data volume encrypted, in the group's Availability Zone, retained when the stack is deleted. |
 | CH-7 | The instance MUST attach the data volume itself and mount it at the `crew` user's `~/.kiro/crew`. |
 | CH-27 | The bootstrap MUST create a filesystem on the data volume only when the volume has none. |
@@ -248,9 +254,9 @@ The construct exposes the group, the role, the data volume, the log group, the b
 
 ### EX-1: first deploy
 
-Given an empty secret, a deploy fails: the bootstrap reads the secret, finds no value, writes `the Crew API key secret kiro-crew/api-key is empty: create a key on the crew's Other hosts tab in AWS Console → Kiro → Shared Crew and put it in the secret` to the bootstrap-status parameter, and signals failure. The stack rolls back. The parameter and the new, empty data volume are retained.
+Given an empty secret, a deploy fails: the bootstrap reads the secret, finds no value, writes `the Crew API key secret kiro-crew/api-key is empty: create a key on the crew's Other hosts tab in AWS Console → Kiro → Shared Crew and put it in the secret` to the bootstrap-status parameter and to its `<instance id>/failure` stream in the log group, and signals failure. The stack rolls back and deletes the parameter with it. The log group and the new, empty data volume are retained.
 
-**Expected result:** `CREATE_FAILED` on the Auto Scaling group for a failed signal, the message in the bootstrap-status parameter and the log group, and one empty, tagged volume left in the account. The README says to delete that volume before deploying again, because the next create makes a new one.
+**Expected result:** `CREATE_FAILED` on the Auto Scaling group for a failed signal, the message in the log group's `<instance id>/failure` stream (and in its `bootstrap` stream, once the agent has started), no bootstrap-status parameter, and one empty, tagged volume left in the account. The README says to delete that volume before deploying again, because the next create makes a new one.
 
 With the key in the secret, `kiroRegion: EU_CENTRAL_1` and `kiroCrewVersion: "0.16.0"`: the instance attaches and formats the new volume, records `0.16.0` on it, installs 0.16.0, writes `tunnel.relay_lease_region = eu-central-1`, starts the service, sees the lease connected and signals. The stack completes; the console shows the crew **Healthy** and **Connected** with a heartbeat each minute, and a teammate added on the Users tab finds it in the desktop app's crew switcher.
 
@@ -264,9 +270,9 @@ The deployment changes `kiroCrewVersion` to `"0.17.0"`. The rolling update termi
 
 ### EX-3: failed upgrade
 
-0.17.0 starts but its lease is refused (say, a relay that refuses the version). The bootstrap writes the refusal to the bootstrap-status parameter and signals failure. CloudFormation rolls back with the previous update policy: the 0.17.0 instance terminates, a 0.16.0 instance attaches the volume, reads `0.17.0` in the version file, snapshots again, starts and signals.
+0.17.0 starts but its lease is refused (say, a relay that refuses the version). The bootstrap writes the refusal to the bootstrap-status parameter and the log group's `<instance id>/failure` stream, and signals failure. CloudFormation rolls back with the previous update policy: the 0.17.0 instance terminates, a 0.16.0 instance attaches the volume, reads `0.17.0` in the version file, snapshots again, starts and signals.
 
-**Expected result:** `UPDATE_ROLLBACK_COMPLETE`, the refusal in the bootstrap-status parameter, 0.16.0 running on the volume, and two pre-upgrade snapshots (`from=0.16.0 to=0.17.0` and `from=0.17.0 to=0.16.0`).
+**Expected result:** `UPDATE_ROLLBACK_COMPLETE`, the refusal in the bootstrap-status parameter and in the 0.17.0 instance's failure stream, 0.16.0 running on the volume, and two pre-upgrade snapshots (`from=0.16.0 to=0.17.0` and `from=0.17.0 to=0.16.0`).
 
 ### EX-4: restore after a migration an older release can't read
 
