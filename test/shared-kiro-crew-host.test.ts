@@ -183,6 +183,28 @@ describe("the requirements", () => {
         });
     });
 
+    test("CH-41 the log group is retained when the stack is deleted or its create rolls back", () => {
+        const { template } = build();
+        template.hasResource("AWS::Logs::LogGroup", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
+        template.resourceCountIs("AWS::Logs::LogGroup", 1);
+    });
+
+    test("CH-41 the role and its boundary may write streams in the log group, <instance id>/failure included", () => {
+        const { template } = build();
+        // The group's Arn attribute ends in `:*`, so it covers every stream in the group.
+        const [logGroupId] = Object.keys(template.findResources("AWS::Logs::LogGroup"));
+        for (const type of ["AWS::IAM::Policy", "AWS::IAM::ManagedPolicy"]) {
+            const statements = Object.values(template.findResources(type)).flatMap((r) => {
+                const document = r.Properties.PolicyDocument as { Statement: Statement[] };
+                return document.Statement;
+            });
+            const logs = statements.filter((st) => [st.Action].flat().includes("logs:PutLogEvents"));
+            expect(logs, type).toHaveLength(1);
+            expect([logs[0].Action].flat().sort(), type).toEqual(["logs:CreateLogStream", "logs:PutLogEvents"]);
+            expect(logs[0].Resource, type).toEqual({ "Fn::GetAtt": [logGroupId, "Arn"] });
+        }
+    });
+
     test("CH-6 the data volume is encrypted gp3 in the group's zone, retained, tagged and never attached by CloudFormation", () => {
         const { template, host } = build({ dataVolumeSize: Size.gibibytes(120) });
         template.hasResource("AWS::EC2::Volume", {

@@ -340,6 +340,10 @@ export class SharedKiroCrewHost extends Construct {
 
         this.logGroup = new LogGroup(this, "LogGroup", {
             retention: props.logRetention ?? RetentionDays.ONE_MONTH,
+            // CH-41: the reason a failed first create leaves is in this group, because the stack deletes
+            // the bootstrap-status parameter when that create rolls back. Retained, stated here so a
+            // later default change in aws-cdk-lib cannot drop it.
+            removalPolicy: RemovalPolicy.RETAIN,
         });
 
         this.bootstrapStatusParameter = new StringParameter(this, "BootstrapStatus", {
