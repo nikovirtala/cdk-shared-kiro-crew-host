@@ -1,0 +1,17 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01M95GR28YR41PETAMST9R03CJ
+subject: s1yvq01m
+type: proposed
+at: 2026-12-06T11:10:09Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: Install kiro-cli beside Kiro Crew's own engine
+  template: nygard
+  template_version: 1
