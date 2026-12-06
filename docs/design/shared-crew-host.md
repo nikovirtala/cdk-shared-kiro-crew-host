@@ -51,11 +51,11 @@ Three things are not obvious. First, the line between what a stack can own and w
 
 `SharedKiroCrewHost` creates an Auto Scaling group of exactly one Amazon Linux 2023 instance in one subnet, a separate encrypted EBS **data volume** in that subnet's Availability Zone, an instance role capped by a permissions boundary, a security group with no inbound rules, a log group, and a Data Lifecycle Manager policy that snapshots the data volume daily. The consumer passes a Secrets Manager secret that holds the Crew API key, the Region of their Kiro profile, and the Kiro Crew version.
 
-At boot the instance refuses the `crew` user's access to the instance metadata service, attaches the data volume to itself and mounts it at the crew's default data home, `~/.kiro/crew` of a dedicated `crew` user that has no sudo. It installs the pinned release with Kiro Crew's own installer (`cli.sh --version <version>`), which verifies a signed manifest and the wheel's SHA-256. It reads the key from Secrets Manager and writes it twice, as the guide prescribes: to a file named by `tunnel.relay_lease_credential`, so the crew leases its place on the relay, and to the data home's `.env` as `KIRO_API_KEY` with `agent.kas_api_key_sign_in` on, so the crew's own engine runs its chats with it. It installs the gateway as a systemd service, waits until the gateway serves and the relay lease is connected, and then signals CloudFormation. No signal within the timeout fails the deployment, and the reason waits in an SSM parameter. Once up, the host publishes a "connected" metric every minute, which an alarm and a consumer's smoke checks read.
+At boot the instance refuses the `crew` user's access to the instance metadata service, attaches the data volume to itself and mounts it at the crew's default data home, `~/.kiro/crew` of a dedicated `crew` user that has no sudo. It installs the pinned release with Kiro Crew's own installer (`cli.sh --version <version>`), which verifies a signed manifest and the wheel's SHA-256, and a pinned kiro-cli beside it, plus mise and any `extraPackages` for the agents' own work. It reads the key from Secrets Manager and writes it twice, as the guide prescribes: to a file named by `tunnel.relay_lease_credential`, so the crew leases its place on the relay, and to the data home's `.env` as `KIRO_API_KEY` with `agent.kas_api_key_sign_in` on, so both the crew's own engine and kiro-cli run chats with it. It installs the gateway as a systemd service, waits until the gateway serves and the relay lease is connected, and then signals CloudFormation. No signal within the timeout fails the deployment, and the reason waits in an SSM parameter. Once up, the host publishes a "connected" metric every minute, which an alarm and a consumer's smoke checks read.
 
-Every change to the instance's launch configuration, a version bump included, is a **rolling update with no instance kept in service**: the group terminates the old instance, which releases the data volume, and launches the new one, which attaches it. A new version first snapshots the volume, so a version that migrates the data home and then fails can be rolled back to a known copy.
+Every change to the instance's launch configuration, a version bump included, is a **rolling update with no instance kept in service**: the group terminates the old instance, which first waits up to 15 minutes for running sessions to finish and then releases the data volume, and launches the new one, which attaches it. A new version first snapshots the volume, so a version that migrates the data home and then fails can be rolled back to a known copy.
 
-The weakest part is that last path. A failed upgrade rolls back by booting the previous version on a data home the new version may already have migrated, and we have found no statement from Kiro Crew about whether its data home, or a `kirocrew snapshot` bundle, is readable by an older release (Q-4). The pre-upgrade snapshot bounds the damage, but restoring it is a deploy with `dataVolumeSnapshotId` after the failed rollback is cleared (EX-4). A second weakness is that "Connected" is read from the gateway's local tunnel status, not from the console's health view, which has no API (Q-5).
+The weakest part is that last path. A failed upgrade rolls back by booting the previous version on a data home the new version may already have migrated, and we have found no statement from Kiro Crew about whether its data home, or a `kirocrew snapshot` bundle, is readable by an older release (Q-4). The pre-upgrade snapshot bounds the damage, but restoring it is a deploy with `dataVolumeSnapshotId` after the failed rollback is cleared (EX-4). A second weakness is that "Connected" is read from the gateway's local tunnel status endpoint, an internal API a release can change, not from the console's health view, which has no API (Q-5).
 
 ## Detailed design
 
@@ -85,6 +85,7 @@ Two Regions are in play and they are independent. The **Kiro profile Region** (U
 | Root volume | 30 GiB gp3, encrypted | The OS and the installed release only; state lives on the data volume |
 | Metadata | IMDSv2 required, hop limit 1, and the instance metadata service refused to the `crew` user by a firewall rule | The hop limit stops containers, not processes on the host; the gateway needs no AWS credentials, so the agent gets none (see Cross-cutting concerns) |
 | OS user | `crew`, no sudo, no login shell for people | The agent runs shell commands as this user; on Amazon Linux `ec2-user` has passwordless sudo |
+| Tools for agents | mise for `crew`, and `extraPackages` installed with dnf at bootstrap | Agents install their projects' toolchains in the user's home without sudo; system packages are chosen in code (ADR `mfajprbk`) |
 
 ### Installing a pinned release
 
@@ -92,7 +93,7 @@ The bootstrap runs Kiro Crew's channel installer with `--version <kiroCrewVersio
 
 - **A release wheel, not a source build.** Upstream's template and raindancers-crew clone the repository and build the dashboard on the instance, which takes five to six minutes and needs Node.js on the host. The release wheel carries the built dashboard.
 - **The installer script itself** comes from `https://download.crew.kiro.dev/cli.sh` over TLS. Its contents are not pinned, but everything it installs is verified against keys and digests inside it. A property can pin its SHA-256 (Q-3).
-- **No kiro-cli.** With `agent.kas_api_key_sign_in`, chats run on Kiro Crew's own engine signed in with the Crew API key. Installing kiro-cli as well would add a second agent backend with its own sign-in to keep working (Q-2).
+- **kiro-cli as well.** With `agent.kas_api_key_sign_in`, chats can run on Kiro Crew's own engine signed in with the Crew API key; kiro-cli is installed beside it at `kiroCliVersion`, verified against a pinned SHA-256 as upstream's template does, and reads the same key from `KIRO_API_KEY` (ADR `s1yvq01m`). Amazon Linux 2023's glibc decides the build; upstream's template uses the musl build there.
 
 The installer leaves the release in `~/.kiro/crew-venv` on the root volume, outside the data home, so a new instance always starts from a clean install of exactly one version.
 
@@ -114,7 +115,7 @@ The volume is attached by the instance, not by CloudFormation. An `AWS::EC2::Vol
 2. The Auto Scaling group has `MinSize = MaxSize = DesiredCapacity = 1` and an `AutoScalingRollingUpdate` policy with `MinInstancesInService = 0` and `MaxBatchSize = 1`. A rolling update does not launch new instances before terminating existing ones, so the old instance releases the volume first. The policy suspends `HealthCheck`, `ReplaceUnhealthy`, `AZRebalance`, `AlarmNotification` and `ScheduledActions` while it runs, as AWS recommends, so the group does not replace an instance mid-bootstrap.
 3. The group's creation and update wait for one resource signal, sent by the bootstrap when the crew is up (below). The update's `PauseTime` is `bootstrapTimeout`, which CloudFormation caps at one hour.
 
-On shutdown, systemd stops the gateway before the volume is unmounted, so a volume released by a terminated instance holds a cleanly closed data home.
+A termination lifecycle hook holds the old instance until the crew is idle (ADR `q27z7nc7`). When the instance's lifecycle state turns to terminating, a root timer stops new sessions where Kiro Crew allows it, waits until `kirocrew status` reports no running session, and completes the hook; the hook's 15-minute heartbeat timeout continues the termination anyway. On shutdown, systemd stops the gateway before the volume is unmounted, so a volume released by a terminated instance holds a cleanly closed data home.
 
 ```text
 deploy (version 0.16.0 → 0.17.0)
@@ -140,6 +141,7 @@ The instance role may call:
 | `ec2:DescribeVolumes` | `*` (it has no resource-level permissions) |
 | `secretsmanager:GetSecretValue` | The given secret (and `kms:Decrypt` on its key, when customer managed) |
 | `ssm:PutParameter` | The construct's bootstrap-status parameter |
+| `autoscaling:CompleteLifecycleAction` | The construct's own group |
 | `cloudwatch:PutMetricData` | `*`, only with `cloudwatch:namespace = KiroCrewHost` |
 | CloudWatch Logs writes | The construct's log group |
 | `AmazonSSMManagedInstanceCore` | As Session Manager requires |
@@ -150,7 +152,7 @@ The group also replaces an instance that fails its EC2 status checks, in the sam
 
 The bootstrap is a systemd one-shot written by the user data, so a reboot during setup (Amazon Linux's SELinux relabel reboot, or a patch baseline, both seen by upstream) resumes it. It logs to `/var/log/crew-bootstrap.log`, and the CloudWatch agent ships that log and the gateway's journal to the construct's log group.
 
-Success is two conditions, polled for up to `bootstrapTimeout` (default 30 minutes, at most 60, for the first install's memory-model download): the gateway answers on its loopback port, and its tunnel status reports the relay lease connected. Then the bootstrap runs `cfn-signal` for the group. Which local status to read is Q-5; the console's **Healthy / Connected** view has no API.
+Success is two conditions, polled for up to `bootstrapTimeout` (default 30 minutes, at most 60, for the first install's memory-model download): the gateway answers on its loopback port, and its tunnel status reports the relay lease connected. Then the bootstrap runs `cfn-signal` for the group. Connected is what the running gateway's tunnel status endpoint on loopback, `/api/tunnel/status`, reports, read with a token from `kirocrew token` (ADR `ft52qpx1`). `kirocrew remote-control status` would not do: it reads only the stored sign-in and reports "on" while a lease is refused. The console's **Healthy / Connected** view has no API.
 
 A resource signal carries no reason: `SignalResource` takes only the status and a unique id. Upstream's template gets its reason into the stack events by signalling a WaitCondition instead, which works for a single instance created once but not for a group updated many times. So on failure the bootstrap writes the last error line and the tail of its log to an SSM parameter, `/<stack>/<construct id>/bootstrap-status`, before it signals failure, and the same text is in the log group. The parameter outlives the instance, and the stack exposes its name as an output, so the reason is one `aws ssm get-parameter` away after the instance is gone.
 
@@ -171,8 +173,10 @@ new SharedKiroCrewHost(this, "Crew", {
   apiKeySecret: secretsmanager.Secret.fromSecretNameV2(this, "Key", "kiro-crew/api-key"),
   kiroRegion: KiroRegion.EU_CENTRAL_1,
   kiroCrewVersion: "0.16.0",
-  // optional: instanceType, architecture, dataVolumeSize, permissionsBoundary,
-  // snapshotRetention, logRetention, bootstrapTimeout, installerSha256, associatePublicIpAddress
+  kiroCliVersion: "<pinned>",
+  // optional: instanceType, architecture, machineImageId, dataVolumeSize, dataVolumeSnapshotId,
+  // extraPackages, permissionsBoundary, snapshotRetention, logRetention, bootstrapTimeout,
+  // installerSha256, associatePublicIpAddress
 });
 ```
 
@@ -188,6 +192,12 @@ The construct exposes the group, the role, the data volume, the log group, the b
 | CH-2 | The group MUST use a rolling update with zero instances kept in service, a batch size of 1, and `HealthCheck`, `ReplaceUnhealthy`, `AZRebalance`, `AlarmNotification` and `ScheduledActions` suspended. |
 | CH-3 | The group's creation and update MUST wait for one success signal, with a timeout set by `bootstrapTimeout`. |
 | CH-34 | The construct MUST refuse a `bootstrapTimeout` above 60 minutes. |
+| CH-35 | The bootstrap MUST install kiro-cli at `kiroCliVersion` and refuse a download whose SHA-256 differs from the pinned one. |
+| CH-36 | The group MUST have a termination lifecycle hook with a heartbeat timeout of 15 minutes. |
+| CH-37 | A terminating instance MUST complete its lifecycle hook as soon as no session is running. |
+| CH-38 | The bootstrap MUST install mise for the `crew` user. |
+| CH-39 | The bootstrap MUST install each `extraPackages` name with dnf and skip, with a warning, a name dnf cannot find. |
+| CH-40 | The repository's CI MUST start release N on a data home written by release N+1 for each supported release pair. |
 | CH-4 | The bootstrap MUST signal success only after the gateway answers on its loopback port and the relay lease is connected. |
 | CH-5 | A failed bootstrap MUST write the last error line and the tail of its log to the bootstrap-status parameter before it signals failure. |
 | CH-6 | The construct MUST create the data volume encrypted, in the group's Availability Zone, retained when the stack is deleted. |
@@ -281,13 +291,13 @@ As EX-3, but 0.17.0 had migrated the data home before its lease was refused, and
 
 | Id | Question | Recommendation | Decides |
 | --- | --- | --- | --- |
-| Q-1 | Is there an API or CloudFormation resource for creating a shared crew and its Crew API key? | No public one is documented; take the key as a secret and revisit when one appears | Niko |
-| Q-2 | Does any shared-crew feature need kiro-cli when chats run on Kiro Crew's own engine? | Install no kiro-cli; confirm on the first deployment that scheduled jobs, sub-agents and memory work | Niko |
-| Q-3 | Pin the installer script by SHA-256 by default, or trust the CDN and the script's own verification? | Optional `installerSha256`, unset by default | Niko |
-| Q-4 | Can a release read a data home, or restore a `kirocrew snapshot` bundle, that a newer release wrote? | Ask the Kiro Crew maintainers; keep the pre-upgrade snapshot either way (EX-4) | Niko |
-| Q-5 | Which local signal proves the relay lease is connected: `kirocrew remote-control status --json` or the gateway's tunnel status endpoint? | The tunnel status endpoint; settle on the first deployment | Niko |
-| Q-6 | Rotate the key with an SSM document, or by replacing the instance? | The SSM document (CH-23): no downtime beyond a restart | Niko |
-| Q-7 | Publish to PyPI as well as npm? | npm with trusted publishing first; add PyPI when someone asks | Niko |
-| Q-8 | Should the data home stay at the default `~/.kiro/crew` or move with `KIROCREW_HOME`? | The default path, so the guide's commands work unchanged | Niko |
+| Q-1 | Decided (ADR `7s759rfq`): the crew, its key and its users are created in the Kiro console; the key comes in as a secret. | | |
+| Q-2 | Decided (ADR `s1yvq01m`): kiro-cli is installed beside Kiro Crew's own engine, signed in with the same key. | | |
+| Q-3 | Decided (ADR `e7qwdhah`): `installerSha256` is optional. | | |
+| Q-4 | Can a release read a data home, or restore a `kirocrew snapshot` bundle, that a newer release wrote? How to find out is decided (ADR `6979eqgp`: a downgrade test in CI, CH-40, and an issue upstream); the answer comes from the test. | Refuse a release pair the test fails | Niko |
+| Q-5 | Decided (ADR `ft52qpx1`): the gateway's tunnel status endpoint. | | |
+| Q-6 | Decided (ADR `mbb7c654`): an SSM document rotates the key (CH-23). | | |
+| Q-7 | Decided (ADR `ppgt3qkj`): npm only, with trusted publishing. | | |
+| Q-8 | Decided (ADR `54v6fcbx`): the default `~/.kiro/crew`. | | |
 | Q-9 | Withdrawn: Kiro Crew has a native backup, `kirocrew snapshot`. The design runs it daily and keeps the EBS snapshots for whole-volume restores. | | |
-| Q-10 | Does any crew feature the team needs require sudo for the `crew` user? | No sudo; revisit if a feature asks for it | Niko |
+| Q-10 | Decided (ADR `mfajprbk`): no sudo; agents get tools through mise and `extraPackages`. | | |
