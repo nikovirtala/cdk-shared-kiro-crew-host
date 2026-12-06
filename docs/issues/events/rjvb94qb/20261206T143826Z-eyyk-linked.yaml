@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M95WNEH612RNQXEMKJ8REYYK
+subject: rjvb94qb
+type: linked
+at: 2026-12-06T14:38:26Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  to: 680bgkea
+  rel: part-of
