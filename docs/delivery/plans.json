@@ -2,9 +2,9 @@
  "title": "cdk-shared-kiro-crew-host delivery",
  "source": {
   "repo": "nikovirtala/cdk-shared-kiro-crew-host",
-  "commit": "425803c",
-  "builtAt": "2026-12-06T14:39:20.140Z",
-  "docsBase": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/425803c/"
+  "commit": "a4a87fe",
+  "builtAt": "2026-12-06T14:59:59.668Z",
+  "docsBase": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/a4a87fe/"
  },
  "plans": [
   {
@@ -13,9 +13,9 @@
    "state": "active",
    "finishedAt": null,
    "intro": "Deliver `SharedKiroCrewHost`: a released construct that hosts a shared Kiro Crew on one instance, comes up connected, and upgrades without losing the crew's work.",
-   "designUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/425803c/docs/design/shared-crew-host.md",
+   "designUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/a4a87fe/docs/design/shared-crew-host.md",
    "tasks": 5,
-   "done": 0,
+   "done": 1,
    "gates": 2,
    "gatesMet": 0,
    "nextGate": {
