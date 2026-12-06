@@ -178,7 +178,7 @@ new SharedKiroCrewHost(this, "Crew", {
 
 `permissionsBoundary` is optional. Without it, the construct creates a managed policy that allows exactly what the role needs and uses it as the boundary, so a later inline policy added by hand cannot widen the role. Upstream requires a boundary created outside the template, because its launcher credentials are the threat; in a reviewed CDK pipeline, an organization that wants that separation passes its own.
 
-The construct exposes the group, the role, the data volume, the log group, the bootstrap-status parameter and the Session Manager command as properties and stack outputs.
+The construct exposes the group, the role, the data volume, the log group, the bootstrap-status parameter, the two alarms and the Session Manager command as properties and stack outputs. A consumer's pipeline can name the `Connected` alarm as a CloudFormation rollback trigger.
 
 ## Requirements
 
@@ -216,8 +216,8 @@ The construct exposes the group, the role, the data volume, the log group, the b
 | CH-24 | The construct SHOULD expose the Session Manager command for the instance as a stack output. |
 | CH-25 | Two synths of the same app MUST produce the same image id unless the consumer changes `machineImageId` or resets the cached lookup. |
 | CH-26 | The construct's public API MUST compile with jsii. |
-| CH-32 | The host SHOULD publish the `Connected` metric every minute after it has signalled success. |
-| CH-33 | The construct SHOULD create alarms on `Connected` being 0 or missing for 5 minutes and on the group having no instance in service. |
+| CH-32 | The host MUST publish the `Connected` metric every minute after it has signalled success. |
+| CH-33 | The construct MUST create alarms on `Connected` being 0 or missing for 5 minutes and on the group having no instance in service, and expose both as properties. |
 
 ## Worked examples
 
