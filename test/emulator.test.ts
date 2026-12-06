@@ -214,6 +214,52 @@ describe.skipIf(!available)("the bootstrap's AWS calls against the AWS Emulator"
         expect(metrics).toBe("Connected\tConstructId\tCrew");
     });
 
+    test("it reads the SnapshotId of a volume created from a snapshot, and refuses to format it when blank", () => {
+        const snapshot = aws(
+            "ec2",
+            "describe-snapshots",
+            "--filters",
+            `Name=volume-id,Values=${volumeId}`,
+            "--query",
+            "Snapshots[0].SnapshotId",
+        );
+        const restored = aws(
+            "ec2",
+            "create-volume",
+            "--availability-zone",
+            "us-east-1a",
+            "--snapshot-id",
+            snapshot,
+            "--query",
+            "VolumeId",
+        );
+        const fresh = aws(
+            "ec2",
+            "create-volume",
+            "--availability-zone",
+            "us-east-1a",
+            "--size",
+            "8",
+            "--query",
+            "VolumeId",
+        );
+        let device = 0;
+        const read = (id: string) =>
+            h.run(
+                `DATA_VOLUME_ID=${id}; DEVICE_NAME=/dev/sd${"gh"[device++]}; attach_volume; echo "snapshot=$VOLUME_SNAPSHOT"`,
+            );
+        h.write(h.path(`${DEVICE}${restored.replace("-", "")}`), "");
+        h.write(h.path(`${DEVICE}${fresh.replace("-", "")}`), "");
+        expect(read(restored).stdout).toContain(`snapshot=${snapshot}`);
+        expect(read(fresh).stdout).toContain("snapshot=\n");
+        // A blank read on the restored volume stops the bootstrap instead of running mkfs.
+        const r = h.run(
+            `DATA_VOLUME_ID=${restored}; VOLUME_SNAPSHOT=${snapshot}; blkid() { return 2; }; format_if_blank /dev/x`,
+        );
+        expect(r.status).toBe(1);
+        expect(parameter()).toContain(`was created from snapshot ${snapshot}`);
+    }, 60_000);
+
     test("a refusal: a volume that does not exist stops the attach with the reason in the status parameter", () => {
         const r = h.run("DATA_VOLUME_ID=vol-0123456789abcdef0; attach_volume");
         expect(r.status).toBe(1);

@@ -34,10 +34,26 @@ project.gitattributes.addAttributes("docs/issues/events/**", "linguist-generated
 // The package is an allowlist: .npmignore is a denylist, and anything added to the repository
 // (agent setup, design docs, ark logs) would otherwise ship. A new runtime file, such as a
 // bootstrap script asset, is added here on purpose; test/package-contents.test.ts checks the list.
-project.package.addField("files", ["lib/**/*.js", "lib/**/*.d.ts", "lib/assets/bootstrap.sh", ".jsii", "API.md"]);
+project.package.addField("files", [
+    "lib/**/*.js",
+    "lib/**/*.d.ts",
+    "lib/assets/bootstrap.sh",
+    "lib/assets/bootstrap.sh.gz.b64",
+    ".jsii",
+    "API.md",
+]);
 
 // tsc does not copy the bootstrap script the construct inlines into the user data; copy it beside the compiled code.
-project.postCompileTask.exec("mkdir -p lib/assets && cp src/assets/bootstrap.sh lib/assets/bootstrap.sh");
+project.postCompileTask.exec(
+    "mkdir -p lib/assets && cp src/assets/bootstrap.sh src/assets/bootstrap.sh.gz.b64 lib/assets/",
+);
+
+// The user data carries the script gzipped and base64-encoded, committed as a file so that the user data
+// does not depend on the zlib of the machine that synthesizes it. A test fails until this task has run.
+project.addTask("encode-script", {
+    description: "Encode src/assets/bootstrap.sh into src/assets/bootstrap.sh.gz.b64 for the user data",
+    exec: "node scripts/encode-script.mjs",
+});
 
 // ShellCheck runs on the bootstrap script before every build (GitHub's runners ship it; mise.toml
 // lists it for local work).

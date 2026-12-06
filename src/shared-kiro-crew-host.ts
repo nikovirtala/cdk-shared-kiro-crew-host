@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
 import { Aws, CfnOutput, Duration, Lazy, RemovalPolicy, Size, Stack, Tags } from "aws-cdk-lib";
 import {
     AutoScalingGroup,
@@ -644,20 +643,16 @@ export class SharedKiroCrewHost extends Construct {
     }
 }
 
-/** The shipped script: the file next to this one. */
-function bootstrapScript(): string {
-    return readFileSync(join(__dirname, "assets", "bootstrap.sh"), "utf8");
-}
-
 /**
- * The script, gzipped and base64-encoded in lines of 76 characters. The gzip header's time and
- * operating system bytes are fixed, so two synths on any platform give the same user data.
+ * The script gzipped and base64-encoded in lines of 76 characters, as committed in
+ * `assets/bootstrap.sh.gz.b64` (`projen encode-script` writes it). It is read as it is and never
+ * compressed here: compressed bytes differ between zlib builds, and a different user data replaces
+ * the instance.
  */
 function encodedScript(): string[] {
-    const gzipped = gzipSync(Buffer.from(bootstrapScript(), "utf8"), { level: 9 });
-    gzipped.writeUInt32LE(0, 4); // modification time
-    gzipped[9] = 3; // operating system: Unix
-    return gzipped.toString("base64").match(/.{1,76}/g) ?? [];
+    return readFileSync(join(__dirname, "assets", "bootstrap.sh.gz.b64"), "utf8")
+        .split("\n")
+        .filter(Boolean);
 }
 
 function dirname(path: string): string {

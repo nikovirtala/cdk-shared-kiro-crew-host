@@ -300,6 +300,35 @@ describe("CH-27 the filesystem is created only when the volume has none", () => 
         expect(h.called("mkfs")).toHaveLength(0);
     });
 
+    test("CH-27 a volume created from a snapshot is never formatted, even when blkid finds no filesystem", () => {
+        for (const blkid of ["no filesystem", "blkid exit 0 and nothing printed"]) {
+            const h = new Harness();
+            volumeReady(h, "");
+            if (blkid.startsWith("blkid exit 0")) h.touch("blkid.rc", "0");
+            h.aws("ec2", "describe-volumes", "available\tNone\tsnap-0123456789abcdef0");
+            const r = h.run("setup_volume");
+            expect(r.status, blkid).toBe(1);
+            expect(h.called("mkfs")).toHaveLength(0);
+            expect(h.callLog()).not.toContain(`mount ${DATA}`);
+            expect(h.value("ssm", "put-parameter")).toContain(
+                "volume vol-0123456789abcdef0 was created from snapshot snap-0123456789abcdef0 but blkid finds no filesystem",
+            );
+        }
+        expect(new Harness().run("true").status).toBe(0);
+    });
+
+    test("CH-27 the volume's SnapshotId is read with the same describe-volumes call that finds the holder", () => {
+        const h = new Harness();
+        volumeReady(h);
+        h.aws("ec2", "describe-volumes", "available\tNone\tsnap-0123456789abcdef0");
+        expect(h.run("setup_volume").status).toBe(0);
+        expect(h.called("describe-volumes")).toHaveLength(1);
+        expect(h.called("describe-volumes")[0]).toContain("Volumes[0].[State,Attachments[0].InstanceId,SnapshotId]");
+        // It has a filesystem, so it is kept and mounted.
+        expect(h.called("mkfs")).toHaveLength(0);
+        expect(h.callLog()).toContain(`mount ${DATA}`);
+    });
+
     test("CH-27 a blkid that fails other than by finding nothing does not format", () => {
         const h = new Harness();
         volumeReady(h, "");
@@ -399,10 +428,12 @@ describe("CH-11 and CH-12 Kiro Crew is installed with the channel installer, at 
         expect(h.value("ssm", "put-parameter")).toContain('kirocrew --version says "kirocrew 0.14.1", not 0.14.2');
     });
 
-    test("CH-11 an installer that exits 3 (the engine cannot run here) keeps the install", () => {
+    test("CH-11 an installer that exits 3 (the engine cannot run here) fails, because agent.kas_bundle would send every chat to it", () => {
         const h = new Harness();
         h.serve(INSTALLER_URL, '#!/bin/sh\necho "cli.sh $*" >> "$KCH_CALLS"\nexit 3\n');
-        expect(h.run("install_kiro_crew").status).toBe(0);
+        expect(h.run("install_kiro_crew").status).toBe(1);
+        expect(h.value("ssm", "put-parameter")).toContain("Kiro Crew's own engine cannot run on this host");
+        expect(h.called("cfn-signal --success false")).toHaveLength(1);
     });
 
     test("CH-11 an installer that fails stops the bootstrap with its status", () => {

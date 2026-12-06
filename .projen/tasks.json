@@ -195,6 +195,15 @@
         }
       ]
     },
+    "encode-script": {
+      "name": "encode-script",
+      "description": "Encode src/assets/bootstrap.sh into src/assets/bootstrap.sh.gz.b64 for the user data",
+      "steps": [
+        {
+          "exec": "node scripts/encode-script.mjs"
+        }
+      ]
+    },
     "homebrew:bundle": {
       "name": "homebrew:bundle",
       "steps": [
@@ -295,7 +304,7 @@
           "spawn": "docgen"
         },
         {
-          "exec": "mkdir -p lib/assets && cp src/assets/bootstrap.sh lib/assets/bootstrap.sh"
+          "exec": "mkdir -p lib/assets && cp src/assets/bootstrap.sh src/assets/bootstrap.sh.gz.b64 lib/assets/"
         }
       ]
     },

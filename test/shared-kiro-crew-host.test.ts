@@ -659,11 +659,27 @@ describe("the user data", () => {
         expect(data.trimEnd().endsWith("/usr/local/sbin/kiro-crew-host bootstrap")).toBe(true);
     });
 
+    test("the committed encoded script is the shipped src/assets/bootstrap.sh, byte for byte", () => {
+        const dir = join(__dirname, "..", "src", "assets");
+        const shipped = readFileSync(join(dir, "bootstrap.sh"), "utf8");
+        const encoded = readFileSync(join(dir, "bootstrap.sh.gz.b64"), "utf8");
+        const decoded = gunzipSync(Buffer.from(encoded.replace(/\s+/g, ""), "base64")).toString("utf8");
+        expect(
+            decoded === shipped,
+            "src/assets/bootstrap.sh.gz.b64 is out of date: run `pnpm exec projen encode-script` and commit it",
+        ).toBe(true);
+        for (const line of encoded.trimEnd().split("\n").slice(0, -1)) expect(line).toHaveLength(76);
+    });
+
     test("the script the user data writes is the shipped src/assets/bootstrap.sh", () => {
         const shipped = readFileSync(join(__dirname, "..", "src", "assets", "bootstrap.sh"), "utf8");
         expect(decodedScript(userData(build().template))).toBe(shipped);
     });
 
+    test("the user data carries the committed encoding verbatim, so it never depends on the synthesizing machine's zlib", () => {
+        const encoded = readFileSync(join(__dirname, "..", "src", "assets", "bootstrap.sh.gz.b64"), "utf8");
+        expect(userData(build().template)).toContain(`\n${encoded.trimEnd()}\nKIRO_CREW_SCRIPT\n`);
+    });
     test("KIRO_CLI_SHA256 is in the env file", () => {
         expect(userData(build({ kiroCliSha256: "0123456789abcdef".repeat(4) }).template)).toContain(
             `KIRO_CLI_SHA256='${"0123456789abcdef".repeat(4)}'`,
