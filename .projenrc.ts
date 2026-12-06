@@ -1,5 +1,6 @@
 import { AwsCdkConstructLibraryProject } from "@nikovirtala/projen-constructs";
 import type { TextFile } from "projen";
+import { JobPermission } from "projen/lib/github/workflows-model";
 import { NpmAccess } from "projen/lib/javascript";
 
 const project = new AwsCdkConstructLibraryProject({
@@ -38,6 +39,112 @@ project.package.addField("files", ["lib/**/*.js", "lib/**/*.d.ts", "lib/assets/b
 // tsc does not copy the bootstrap script the construct inlines into the user data; copy it beside the compiled code.
 project.postCompileTask.exec("mkdir -p lib/assets && cp src/assets/bootstrap.sh lib/assets/bootstrap.sh");
 
+// ShellCheck runs on the bootstrap script before every build (GitHub's runners ship it; mise.toml
+// lists it for local work).
+const shellcheck = project.addTask("shellcheck", {
+    description: "Check the bootstrap script and the real-installers driver with ShellCheck",
+    exec: "shellcheck src/assets/bootstrap.sh test/real-installers.sh",
+});
+project.preCompileTask.spawn(shellcheck);
+
+// The bootstrap's installers run for real on Amazon Linux 2023, and its AWS calls run against the AWS
+// Emulator. Both jobs run when the script or this workflow changes, and by hand with the Kiro Crew
+// version as an input (the downgrade test of task 2.3 starts from this job).
+const realInstallers = project.github?.addWorkflow("real-installers");
+realInstallers?.on({
+    pullRequest: {
+        paths: [
+            "src/assets/**",
+            "test/real-installers.sh",
+            "test/emulator.test.ts",
+            "test/bootstrap-script.ts",
+            ".github/workflows/real-installers.yml",
+        ],
+    },
+    workflowDispatch: {
+        inputs: {
+            kiro_crew_version: {
+                description: "Kiro Crew version to install (X.Y.Z)",
+                required: false,
+                default: "0.14.2",
+            },
+            kiro_cli_version: {
+                description: "kiro-cli version to install (X.Y.Z)",
+                required: false,
+                default: "3.8.2",
+            },
+        },
+    },
+});
+realInstallers?.addJobs({
+    installers: {
+        name: "installers on Amazon Linux 2023",
+        runsOn: ["ubuntu-24.04-arm"],
+        permissions: { contents: JobPermission.READ },
+        env: { CI: "true" },
+        steps: [
+            // v6: the repository's objects are SHA-256.
+            { name: "Checkout", uses: "actions/checkout@v6" },
+            {
+                name: "Run the installers in an amazonlinux:2023 container",
+                env: {
+                    KIRO_CREW_VERSION: "${{ inputs.kiro_crew_version || '0.14.2' }}",
+                    KIRO_CLI_VERSION: "${{ inputs.kiro_cli_version || '3.8.2' }}",
+                },
+                run: [
+                    "mkdir -p ci-artifacts && chmod 777 ci-artifacts",
+                    'docker run --rm --cap-add NET_ADMIN -v "$PWD:/repo" -w /repo \\',
+                    "  -e KIRO_CREW_VERSION -e KIRO_CLI_VERSION -e ARTIFACTS=/repo/ci-artifacts -e REQUIRE_IMDS=1 \\",
+                    "  amazonlinux:2023 bash test/real-installers.sh",
+                ].join("\n"),
+            },
+            {
+                name: "Upload the log",
+                if: "always()",
+                uses: "actions/upload-artifact@v7",
+                with: { name: "real-installers-log", path: "ci-artifacts", "if-no-files-found": "warn" },
+            },
+        ],
+    },
+    emulator: {
+        name: "AWS calls against the AWS Emulator",
+        runsOn: ["ubuntu-24.04-arm"],
+        permissions: { contents: JobPermission.READ },
+        env: { CI: "true", EMULATOR_REQUIRED: "1", ARTIFACTS: "${{ github.workspace }}/ci-artifacts" },
+        steps: [
+            { name: "Checkout", uses: "actions/checkout@v6" },
+            { name: "Setup pnpm", uses: "pnpm/action-setup@v6.0.10", with: { version: "12.16.1" } },
+            {
+                name: "Setup Node.js",
+                uses: "actions/setup-node@v7.0.0",
+                with: { "node-version": "26.13.1", "package-manager-cache": false },
+            },
+            { name: "Install dependencies", run: "pnpm i --no-frozen-lockfile" },
+            {
+                name: "Install the AWS Emulator",
+                run: [
+                    "curl -fsSLo aws-emulator.deb https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator_arm64.deb",
+                    "sudo apt-get install -y ./aws-emulator.deb",
+                    'echo "/opt/aws-emulator/bin" >> "$GITHUB_PATH"',
+                ].join("\n"),
+            },
+            {
+                name: "Run the emulator suite",
+                run: "pnpm exec vitest run test/emulator.test.ts --coverage.enabled=false --reporter=verbose",
+            },
+            {
+                name: "Upload the transcript",
+                if: "always()",
+                uses: "actions/upload-artifact@v7",
+                with: { name: "emulator-transcript", path: "ci-artifacts", "if-no-files-found": "warn" },
+            },
+        ],
+    },
+});
+
+// The real-installers job and the emulator suite write their logs here.
+project.gitignore.exclude("/ci-artifacts/");
+
 // The delivery board in docs/delivery is generated from the issue log and committed; it is never served.
 project.addTask("board", {
     description: "Rebuild the delivery board's data from the issues and pull requests",
@@ -47,5 +154,6 @@ project.addTask("board", {
 project.biome?.addFilePattern("!docs/delivery");
 
 (project.tryFindFile("mise.toml") as TextFile).addLine('pnpm = "12.16.1"');
+(project.tryFindFile("mise.toml") as TextFile).addLine('shellcheck = "0.11.0"');
 
 project.synth();

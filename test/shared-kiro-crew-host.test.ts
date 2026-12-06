@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { App, Duration, Size, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { InstanceArchitecture, InstanceType, SubnetType, Vpc } from "aws-cdk-lib/aws-ec2";
@@ -52,6 +53,7 @@ function build(
         kiroRegion: KiroRegion.EU_CENTRAL_1,
         kiroCrewVersion: "0.16.0",
         kiroCliVersion: "1.2.3",
+        kiroCliSha256: "f".repeat(64),
         machineImageId: AMI,
         ...overrides,
     });
@@ -90,6 +92,16 @@ function statementFor(statements: Statement[], ...actions: string[]): Statement 
 }
 
 const text = (value: unknown): string => JSON.stringify(value);
+
+/** A template value as the text it renders to, with every reference shown as its logical id. */
+function render(value: unknown): string {
+    if (typeof value === "string") return value;
+    const object = value as { "Fn::Join"?: [string, unknown[]]; Ref?: string; "Fn::GetAtt"?: string[] };
+    if (object["Fn::Join"]) return object["Fn::Join"][1].map(render).join(object["Fn::Join"][0]);
+    if (object.Ref) return `\${${object.Ref}}`;
+    if (object["Fn::GetAtt"]) return `\${${object["Fn::GetAtt"].join(".")}}`;
+    return JSON.stringify(value);
+}
 
 // The actions AmazonSSMManagedInstanceCore allows, which the boundary repeats.
 const SSM_CORE_ACTIONS = actionsOf([
@@ -436,6 +448,7 @@ describe("a customer managed key on the secret", () => {
             kiroRegion: KiroRegion.US_EAST_1,
             kiroCrewVersion: "0.16.0",
             kiroCliVersion: "1.2.3",
+            kiroCliSha256: "f".repeat(64),
             machineImageId: AMI,
         });
         const template = Template.fromStack(stack);
@@ -472,6 +485,26 @@ describe("refusals", () => {
         expect(() =>
             build({ instanceType: new InstanceType("m7i.xlarge"), architecture: InstanceArchitecture.X86_64 }),
         ).not.toThrow();
+    });
+
+    test("a kiroCliSha256 that is not 64 lowercase hex characters is refused, naming the property", () => {
+        for (const bad of ["", "abc", "F".repeat(64), "g".repeat(64), "f".repeat(63), "f".repeat(65)]) {
+            expect(() => build({ kiroCliSha256: bad }), bad).toThrow(/kiroCliSha256 must be 64 lowercase hex/);
+        }
+    });
+
+    test("an installerSha256 that is not 64 lowercase hex characters is refused, naming the property", () => {
+        for (const bad of ["abc123", "A".repeat(64), "f".repeat(63)]) {
+            expect(() => build({ installerSha256: bad }), bad).toThrow(/installerSha256 must be 64 lowercase hex/);
+        }
+        expect(() => build({ installerSha256: "a".repeat(64) })).not.toThrow();
+    });
+
+    test("a kiroCrewVersion or kiroCliVersion that is not X.Y.Z is refused, naming the property", () => {
+        for (const bad of ["", "0.16", "v0.16.0", "0.16.0-rc.1", "latest", "0.16.0 "]) {
+            expect(() => build({ kiroCrewVersion: bad }), bad).toThrow(/kiroCrewVersion must be a version/);
+            expect(() => build({ kiroCliVersion: bad }), bad).toThrow(/kiroCliVersion must be a version/);
+        }
     });
 
     test("an extra package name that is not a package name is refused", () => {
@@ -583,19 +616,30 @@ describe("the user data", () => {
     const userData = (template: Template): string => {
         const data = Object.values(template.findResources("AWS::EC2::LaunchTemplate"))[0].Properties.LaunchTemplateData
             .UserData;
-        return text(data["Fn::Base64"]);
+        return render(data["Fn::Base64"]);
     };
 
-    test("writes the settings to one env file, then runs one script", () => {
+    /** The script the user data writes to /usr/local/sbin/kiro-crew-host, decoded the way the instance decodes it. */
+    const decodedScript = (data: string): string => {
+        const match =
+            /<<'KIRO_CREW_SCRIPT' \| gunzip > \/usr\/local\/sbin\/kiro-crew-host\n([\s\S]*?)\nKIRO_CREW_SCRIPT\n/.exec(
+                data,
+            );
+        expect(match, "the user data decodes the script with base64 and gunzip").not.toBeNull();
+        return gunzipSync(Buffer.from((match as RegExpExecArray)[1].replace(/\s+/g, ""), "base64")).toString("utf8");
+    };
+
+    test("writes the settings to one env file, then runs the shipped script", () => {
         const { template } = build({
             extraPackages: ["git", "jq"],
-            installerSha256: "abc123",
+            installerSha256: "a".repeat(64),
             bootstrapTimeout: Duration.minutes(40),
         });
         const data = userData(template);
         for (const name of [
             "KIRO_CREW_VERSION='0.16.0'",
             "KIRO_CLI_VERSION='1.2.3'",
+            `KIRO_CLI_SHA256='${"f".repeat(64)}'`,
             "KIRO_REGION='eu-central-1'",
             "API_KEY_SECRET_ARN=",
             "DATA_VOLUME_ID=",
@@ -603,15 +647,52 @@ describe("the user data", () => {
             "LOG_GROUP_NAME=",
             "ASG_LOGICAL_ID=",
             "STACK_NAME=",
+            "CONSTRUCT_ID='Crew'",
+            "CONSTRUCT_PATH='Stack/Crew'",
             "EXTRA_PACKAGES='git jq'",
-            "INSTALLER_SHA256='abc123'",
+            `INSTALLER_SHA256='${"a".repeat(64)}'`,
             "BOOTSTRAP_TIMEOUT='2400'",
         ]) {
             expect(data, name).toContain(name);
         }
-        expect(data).toContain("/etc/kiro-crew-host/env");
-        expect(data).toContain("placeholder: task 1.2 replaces this");
-        expect(data).toContain("cfn-signal --success false");
+        expect(data).toContain("cat > /etc/kiro-crew-host/env <<'KIRO_CREW_ENV'");
+        expect(data.trimEnd().endsWith("/usr/local/sbin/kiro-crew-host bootstrap")).toBe(true);
+    });
+
+    test("the script the user data writes is the shipped src/assets/bootstrap.sh", () => {
+        const shipped = readFileSync(join(__dirname, "..", "src", "assets", "bootstrap.sh"), "utf8");
+        expect(decodedScript(userData(build().template))).toBe(shipped);
+    });
+
+    test("KIRO_CLI_SHA256 is in the env file", () => {
+        expect(userData(build({ kiroCliSha256: "0123456789abcdef".repeat(4) }).template)).toContain(
+            `KIRO_CLI_SHA256='${"0123456789abcdef".repeat(4)}'`,
+        );
+    });
+
+    test("stays under EC2's 16 KB limit with long values", () => {
+        const { template } = build({
+            extraPackages: Array.from({ length: 20 }, (_, i) => `a-long-package-name-${i}`),
+            installerSha256: "a".repeat(64),
+        });
+        const size = Buffer.byteLength(userData(template), "utf8");
+        expect(size).toBeLessThan(16 * 1024);
+        // Written to the PR's evidence: the decoded user data's size.
+        console.info(`decoded user data: ${size} bytes of ${16 * 1024}`);
+    });
+
+    test("two synths give byte-identical user data", () => {
+        const first = userData(build().template);
+        const second = userData(build().template);
+        expect(second).toBe(first);
+    });
+
+    test("the gzip header carries no time and the Unix operating system byte, so it does not depend on the platform", () => {
+        const data = userData(build().template);
+        const payload = /\n([A-Za-z0-9+/=\n]+)\nKIRO_CREW_SCRIPT/.exec(data)?.[1] ?? "";
+        const header = Buffer.from(payload.replace(/\s+/g, ""), "base64").subarray(0, 10);
+        expect([...header.subarray(4, 8)]).toEqual([0, 0, 0, 0]);
+        expect(header[9]).toBe(3);
     });
 
     test("leaves INSTALLER_SHA256 out when it is not set", () => {

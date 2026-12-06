@@ -18,6 +18,7 @@
       "!.github/workflows/auto-approve.yml",
       "!.github/workflows/build.yml",
       "!.github/workflows/pull-request-lint.yml",
+      "!.github/workflows/real-installers.yml",
       "!.github/workflows/release.yml",
       "!.github/workflows/self-mutation.yml",
       "!.github/workflows/upgrade-main.yml",
