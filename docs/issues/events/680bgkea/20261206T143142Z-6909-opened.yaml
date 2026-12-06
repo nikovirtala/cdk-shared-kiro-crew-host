@@ -1,0 +1,18 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M95W93SM47Q2RTQZERM36909
+subject: 680bgkea
+type: opened
+at: 2026-12-06T14:31:42Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: "Phase 2: Upgrades keep the crew's work"
+  template: task
+  template_version: 1
+  parent: xv58jps2
