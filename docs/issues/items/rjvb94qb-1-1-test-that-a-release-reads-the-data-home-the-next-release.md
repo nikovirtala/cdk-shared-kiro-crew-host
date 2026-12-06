@@ -1,4 +1,4 @@
-# 1.1 Test that a release reads the data home the next release wrote
+# 2.3 Test that a release reads the data home the next release wrote
 
 ## Goal
 A CI job installs Kiro Crew release N, starts it until its data home is written, upgrades to N+1 and starts it, then installs N again on the same data home and checks that it starts and reads its memory. It answers Q-4 for the pairs the construct is tested with.
