@@ -6,7 +6,7 @@
 #
 #   KIRO_CREW_VERSION=0.14.2 test/real-installers.sh install gateway
 #
-# Steps: packages, user, imds, crew, kiro-cli, mise, gateway, refused. With none, all run in order.
+# Steps: packages, user, imds, mkfs, crew, kiro-cli, mise, gateway, refused. With none, all run in order.
 # shellcheck disable=SC2016  # the single-quoted commands expand in the crew user's shell
 # AWS is never called: the script's status and signal functions are replaced by writers to the log.
 set -Eeuo pipefail
@@ -137,6 +137,20 @@ step_gateway() {
   stop_gateway
 }
 
+step_mkfs() {
+  heading "mkfs: the real mkfs.xfs formats a blank volume with the script's label, and never a formatted one (CH-27)"
+  local img=/tmp/kch-data.img
+  rm -f "$img"; truncate -s 512M "$img"
+  format_if_blank "$img"
+  [ "$(blkid -o value -s LABEL "$img")" = "$FS_LABEL" ] || { echo "the label is not $FS_LABEL"; blkid "$img"; exit 1; }
+  blkid "$img"
+  local before; before=$(blkid -o value -s UUID "$img")
+  format_if_blank "$img"
+  [ "$(blkid -o value -s UUID "$img")" = "$before" ] || { echo "a formatted volume was formatted again"; exit 1; }
+  echo "kept the filesystem $before"
+  rm -f "$img"
+}
+
 step_refused() {
   heading "gateway with a key the relay does not know: the status reader must answer 'refused'"
   install -d -o crew -g crew -m 0700 /var/lib/crew
@@ -155,13 +169,14 @@ step_refused() {
 }
 
 steps=("$@")
-[ ${#steps[@]} -gt 0 ] || steps=(packages user imds crew kiro-cli mise gateway refused)
+[ ${#steps[@]} -gt 0 ] || steps=(packages user imds mkfs crew kiro-cli mise gateway refused)
 [ "${steps[0]}" != install ] || steps=(packages user imds crew kiro-cli mise)
 for s in "${steps[@]}"; do
   case "$s" in
     packages) step_packages ;;
     user) step_user ;;
     imds) step_imds ;;
+    mkfs) step_mkfs ;;
     crew) step_crew ;;
     kiro-cli) step_kiro_cli ;;
     mise) step_mise ;;
