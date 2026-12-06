@@ -149,6 +149,8 @@ project.gitignore.exclude("/ci-artifacts/");
 project.addTask("board", {
     description: "Rebuild the delivery board's data from the issues and pull requests",
     exec: 'node docs/delivery/build-board.mjs --title "cdk-shared-kiro-crew-host delivery" --out docs/delivery',
+    // `projen board --repo owner/name` for a clone whose origin is not on github.com.
+    receiveArgs: true,
 });
 // The board is copied from nikovirtala/skills as it is, so Biome leaves it alone.
 project.biome?.addFilePattern("!docs/delivery");
