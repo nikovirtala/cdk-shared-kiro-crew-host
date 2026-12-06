@@ -10,7 +10,7 @@ const project = new AwsCdkConstructLibraryProject({
     description:
         "AWS CDK construct that hosts a shared Kiro Crew on one EC2 instance, reached over SSM Session Manager and the Kiro relay, with no inbound ports.",
     repositoryUrl: "https://github.com/nikovirtala/cdk-shared-kiro-crew-host.git",
-    cdkVersion: "2.277.0",
+    cdkVersion: "2.278.0",
     constructsVersion: "10.8.1",
     license: "MIT",
     copyrightOwner: "Niko Virtala",
@@ -33,7 +33,10 @@ project.gitattributes.addAttributes("docs/issues/events/**", "linguist-generated
 // The package is an allowlist: .npmignore is a denylist, and anything added to the repository
 // (agent setup, design docs, ark logs) would otherwise ship. A new runtime file, such as a
 // bootstrap script asset, is added here on purpose; test/package-contents.test.ts checks the list.
-project.package.addField("files", ["lib/**/*.js", "lib/**/*.d.ts", ".jsii", "API.md"]);
+project.package.addField("files", ["lib/**/*.js", "lib/**/*.d.ts", "lib/assets/bootstrap.sh", ".jsii", "API.md"]);
+
+// tsc does not copy the bootstrap script the construct inlines into the user data; copy it beside the compiled code.
+project.postCompileTask.exec("mkdir -p lib/assets && cp src/assets/bootstrap.sh lib/assets/bootstrap.sh");
 
 // The delivery board in docs/delivery is generated from the issue log and committed; it is never served.
 project.addTask("board", {
