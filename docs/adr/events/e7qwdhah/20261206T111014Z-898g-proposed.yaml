@@ -1,0 +1,17 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01M95GR77CR6Z2S33V6TZR898G
+subject: e7qwdhah
+type: proposed
+at: 2026-12-06T11:10:14Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: Keep the installer script's checksum optional
+  template: nygard
+  template_version: 1
