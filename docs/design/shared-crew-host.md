@@ -142,6 +142,7 @@ The instance role may call:
 | `secretsmanager:GetSecretValue` | The given secret (and `kms:Decrypt` on its key, when customer managed) |
 | `ssm:PutParameter` | The construct's bootstrap-status parameter |
 | `autoscaling:CompleteLifecycleAction` | The construct's own group |
+| `cloudformation:SignalResource` | The construct's stack: `cfn-signal` runs with the role's credentials, and the group's creation and update wait for its signal |
 | `cloudwatch:PutMetricData` | `*`, only with `cloudwatch:namespace = KiroCrewHost` |
 | CloudWatch Logs writes | The construct's log group |
 | `AmazonSSMManagedInstanceCore` | As Session Manager requires |
