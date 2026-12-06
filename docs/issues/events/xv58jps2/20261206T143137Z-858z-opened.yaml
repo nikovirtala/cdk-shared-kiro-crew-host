@@ -1,0 +1,17 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M95W8Z87FGAF1C6WV7TP858Z
+subject: xv58jps2
+type: opened
+at: 2026-12-06T14:31:37Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: "Plan: shared-crew-host — Shared Kiro Crew host on one EC2 instance"
+  template: task
+  template_version: 1
