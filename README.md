@@ -2,7 +2,7 @@
 
 An AWS CDK construct that hosts a [shared Kiro Crew](https://kiro.dev/docs/crew/shared-crews/) on one EC2 instance: a pinned Kiro Crew release, connected to its crew with the Crew API key from Secrets Manager, its state on its own volume, reached over Session Manager and the Kiro relay with no inbound ports.
 
-**Status: the bootstrap is built.** The package is `@nikovirtala/cdk-shared-kiro-crew-host` on npm. A deploy creates every AWS resource that hosts the crew, and the instance brings the crew up: it attaches and mounts its data volume, installs the pinned Kiro Crew and kiro-cli, writes the Crew API key where the crew reads it, starts the gateway as a user without sudo, signals CloudFormation once the relay lease is connected, and then reports `Connected` every minute. When something fails, the reason is in the log group's `<instance id>/failure` stream and in the bootstrap-status parameter before the stack rolls back; a failed first create deletes the parameter with the stack, and the log group stays. It has not been deployed against a real Crew API key yet: Gate 1 of the plan is that first deploy. Tests, a CI job that runs the real installers on Amazon Linux 2023, and a suite that runs its AWS calls against the AWS Emulator cover the rest. The design is [docs/design/shared-crew-host.md](docs/design/shared-crew-host.md), its plan [docs/plan/shared-crew-host.md](docs/plan/shared-crew-host.md); the work is tracked as issues under [docs/issues](docs/issues), and the delivery board is in [docs/delivery](docs/delivery) (open it with `npx serve docs/delivery`).
+**Status: early, and running.** The first crew it hosts, [my-shared-kiro-crew](https://github.com/nikovirtala/my-shared-kiro-crew), came up connected on 6 December 2026 (Gate 1 of the plan). Phase 2, safe upgrades (waiting for idle sessions, daily backups, restore from a snapshot, key rotation), is not built yet. The package is `@nikovirtala/cdk-shared-kiro-crew-host` on npm. A deploy creates every AWS resource that hosts the crew, and the instance brings the crew up: it attaches and mounts its data volume, installs the pinned Kiro Crew and kiro-cli, writes the Crew API key where the crew reads it, starts the gateway as a user without sudo, signals CloudFormation once the relay lease is connected, and then reports `Connected` every minute. When something fails, the reason is in the log group's `<instance id>/failure` stream and in the bootstrap-status parameter before the stack rolls back; a failed first create deletes the parameter with the stack, and the log group stays. Tests, a CI job that runs the real installers on Amazon Linux 2023, and a suite that runs its AWS calls against the AWS Emulator cover the rest. The design is [docs/design/shared-crew-host.md](docs/design/shared-crew-host.md), its plan [docs/plan/shared-crew-host.md](docs/plan/shared-crew-host.md); the work is tracked as issues under [docs/issues](docs/issues), and the delivery board is in [docs/delivery](docs/delivery) (open it with `npx serve docs/delivery`).
 
 ## Usage
 
@@ -53,7 +53,7 @@ The subnet's route must reach the internet (a NAT gateway, or a public IP with `
 | `installerSha256` | not pinned | The SHA-256, as 64 lowercase hex characters, that the Kiro Crew installer script (`https://download.crew.kiro.dev/cli.sh`) must have. |
 | `associatePublicIpAddress` | `false` | Whether the instance gets a public IP address. |
 
-The construct exposes the `group`, `launchTemplate`, `role`, `permissionsBoundary`, `securityGroup`, `dataVolume`, `apiKeySecret`, `bootstrapStatusParameter`, `logGroup`, `connectedAlarm`, `noInstanceAlarm` and `sessionManagerCommand` as properties. A pipeline can name `connectedAlarm` as a CloudFormation rollback trigger.
+The construct exposes the `group`, `launchTemplate`, `role`, `permissionsBoundary`, `securityGroup`, `dataVolume`, `apiKeySecret`, `bootstrapStatusParameter`, `logGroup`, `connectedAlarm`, `noInstanceAlarm` and `sessionManagerCommand` as properties. Don't name `connectedAlarm` as a CloudFormation rollback trigger: CloudFormation watches a trigger during the update too, and the alarm, which treats missing data as breaching, goes off while the old instance is gone and the new one installs, so every upgrade would roll back. Wait for a `Connected` datapoint of 1 after the deploy instead.
 
 ### Outputs
 
@@ -78,11 +78,11 @@ curl -fsSL https://prod.download.cli.kiro.dev/stable/3.8.2/kirocli-aarch64-linux
 ## What it creates
 
 - An Auto Scaling group of one Amazon Linux 2023 instance, upgraded by terminating the old instance before launching the new one
-- An encrypted data volume holding the crew's data home, attached by the instance at boot, snapshotted daily and before every version change
+- An encrypted data volume holding the crew's data home, attached by the instance at boot and snapshotted before a new Kiro Crew version first mounts it (daily snapshots come in Phase 2)
 - An instance role capped by a permissions boundary, a security group with no inbound rules, and a log group for the bootstrap and the gateway
 - A `Connected` metric published every minute, with alarms on it and on the group having no instance
 
-The instance runs one script, `/usr/local/sbin/kiro-crew-host`, which the user data carries gzipped and runs with `bootstrap`. Its subcommands are `bootstrap`, `run`, `write-keys`, `publish-connected` and `block-imds`. Its log is `/var/log/crew-bootstrap.log` and the gateway's output `/var/log/kirocrew-gateway.log`; the CloudWatch agent ships both to the log group. The `crew` user that runs the gateway has no sudo, and the firewall refuses it the instance metadata service.
+The instance runs one script, `/usr/local/sbin/kiro-crew-host`, which the user data carries gzipped and runs with `bootstrap`. Its subcommands are `bootstrap`, `run`, `write-keys`, `publish-connected`, `block-imds` and `tunnel-status`. Its log is `/var/log/crew-bootstrap.log` and the gateway's output `/var/log/kirocrew-gateway.log`; the CloudWatch agent ships both to the log group. The `crew` user that runs the gateway has no sudo, and the firewall refuses it the instance metadata service.
 
 ## What stays with a person
 
@@ -93,7 +93,7 @@ The construct cannot do these steps: the Kiro console has no API for them.
 3. Turn MCP tools **On** in **AWS Console → Kiro → Controls**. Without it the crew's scheduled jobs, sub-agents and memory are missing, with no error.
 4. Add teammates on the crew's **Users** tab. They come from IAM Identity Center.
 
-The data volume and the log group are retained when a stack is deleted or its first create fails. A failed first create leaves its reason in the log group, in the stream `<instance id>/failure`. The group's name starts with the stack name and the construct id, so find it with `aws logs describe-log-groups --log-group-name-prefix <stack name>-<construct id>`, then read the stream with `aws logs get-log-events`; the bootstrap-status parameter is deleted with the stack. After a failed first deploy, delete the empty volume it left (tagged `KiroCrewHost` with the construct's path) before deploying again; to bring an existing crew back, pass a snapshot of its volume as `dataVolumeSnapshotId`.
+The data volume and the log group are retained when a stack is deleted or its first create fails. A failed first create leaves its reason in the log group, in the stream `<instance id>/failure`. The group's name starts with the stack name and the construct id, so find it with `aws logs describe-log-groups --log-group-name-prefix <stack name>-<construct id>`, then read the stream with `aws logs get-log-events`; the bootstrap-status parameter is deleted with the stack. After a failed first deploy, delete the empty volume it left (tagged `KiroCrewHost` with the construct's path) before deploying again. Bringing an existing crew back from a snapshot of its volume (`dataVolumeSnapshotId`) comes in Phase 2.
 
 ## Prior art
 

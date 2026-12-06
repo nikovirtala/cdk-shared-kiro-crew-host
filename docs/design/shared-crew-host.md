@@ -202,7 +202,7 @@ new SharedKiroCrewHost(this, "Crew", {
 
 `permissionsBoundary` is optional. Without it, the construct creates a managed policy that allows exactly what the role needs and uses it as the boundary, so a later inline policy added by hand cannot widen the role. Upstream requires a boundary created outside the template, because its launcher credentials are the threat; in a reviewed CDK pipeline, an organization that wants that separation passes its own.
 
-The construct exposes the group, the role, the data volume, the log group, the bootstrap-status parameter, the two alarms and the Session Manager command as properties and stack outputs. A consumer's pipeline can name the `Connected` alarm as a CloudFormation rollback trigger.
+The construct exposes the group, the role, the data volume, the log group, the bootstrap-status parameter, the two alarms and the Session Manager command as properties and stack outputs. The `Connected` alarm is not a CloudFormation rollback trigger: CloudFormation watches a trigger's alarms during the update as well as after it, and the alarm goes off while the old instance is gone and the new one installs, so every upgrade would roll back (my-shared-kiro-crew's ADR `g3dkgf04`). A consumer's pipeline waits for a `Connected` datapoint of 1 after the deploy instead.
 
 ## Requirements
 

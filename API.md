@@ -190,8 +190,9 @@ public readonly connectedAlarm: Alarm;
 
 The alarm on the `Connected` metric being below 1 or missing for 5 minutes.
 
-A pipeline can
-name it as a CloudFormation rollback trigger.
+It goes off during
+every upgrade, while the old instance is gone and the new one installs, so it is not a
+CloudFormation rollback trigger: CloudFormation watches a trigger during the update too.
 
 ---
 
