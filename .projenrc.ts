@@ -30,6 +30,11 @@ project.gitattributes.addAttributes("docs/issues/events/**", "linguist-generated
 
 // pnpm before 10 refuses pnpm-workspace.yaml without a packages field, so mise pins the pnpm
 // that runs the project too, to the version packageManager in package.json names.
+// The package is an allowlist: .npmignore is a denylist, and anything added to the repository
+// (agent setup, design docs, ark logs) would otherwise ship. A new runtime file, such as a
+// bootstrap script asset, is added here on purpose; test/package-contents.test.ts checks the list.
+project.package.addField("files", ["lib/**/*.js", "lib/**/*.d.ts", ".jsii", "API.md"]);
+
 (project.tryFindFile("mise.toml") as TextFile).addLine('pnpm = "12.16.1"');
 
 project.synth();
