@@ -35,6 +35,14 @@ project.gitattributes.addAttributes("docs/issues/events/**", "linguist-generated
 // bootstrap script asset, is added here on purpose; test/package-contents.test.ts checks the list.
 project.package.addField("files", ["lib/**/*.js", "lib/**/*.d.ts", ".jsii", "API.md"]);
 
+// The delivery board in docs/delivery is generated from the issue log and committed; it is never served.
+project.addTask("board", {
+    description: "Rebuild the delivery board's data from the issues and pull requests",
+    exec: 'node docs/delivery/build-board.mjs --title "cdk-shared-kiro-crew-host delivery" --out docs/delivery',
+});
+// The board is copied from nikovirtala/skills as it is, so Biome leaves it alone.
+project.biome?.addFilePattern("!docs/delivery");
+
 (project.tryFindFile("mise.toml") as TextFile).addLine('pnpm = "12.16.1"');
 
 project.synth();
