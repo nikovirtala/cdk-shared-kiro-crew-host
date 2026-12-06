@@ -1,0 +1,17 @@
+envelope: ledger/v1
+kind: decision
+schema: decision/v1
+id: 01M95GRC882FMTWCWVHW5WKXSM
+subject: mbb7c654
+type: proposed
+at: 2026-12-06T11:10:19Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+data:
+  title: Rotate the Crew API key with an SSM document
+  template: nygard
+  template_version: 1
