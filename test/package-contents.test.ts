@@ -2,7 +2,15 @@ import { execFileSync } from "node:child_process";
 import { expect, test } from "vitest";
 
 // npm always packs package.json, README and LICENSE; everything else must be on the allowlist.
-const allowed = [/^package\.json$/, /^README\.md$/, /^LICENSE$/, /^API\.md$/, /^\.jsii$/, /^lib\/.+\.(js|d\.ts)$/];
+const allowed = [
+    /^package\.json$/,
+    /^README\.md$/,
+    /^LICENSE$/,
+    /^API\.md$/,
+    /^\.jsii$/,
+    /^lib\/.+\.(js|d\.ts)$/,
+    /^lib\/assets\/bootstrap\.sh$/,
+];
 
 test("the package holds only the library, its jsii assembly and its docs", () => {
     const [pack] = JSON.parse(
