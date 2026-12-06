@@ -131,7 +131,7 @@
         {
           "execArgs": [
             "jsii-diff",
-            "npm:cdk-shared-kiro-crew-host",
+            "npm:@nikovirtala/cdk-shared-kiro-crew-host",
             "-k",
             "--ignore-file",
             ".compatignore"
