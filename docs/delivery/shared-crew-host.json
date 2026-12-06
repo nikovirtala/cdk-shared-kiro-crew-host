@@ -6,19 +6,19 @@
  "issue": "?2",
  "source": {
   "repo": "nikovirtala/cdk-shared-kiro-crew-host",
-  "commit": "10dddc1",
-  "builtAt": "2026-12-06T15:53:28.823Z",
-  "docsBase": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/",
-  "designUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/docs/design/shared-crew-host.md"
+  "commit": "92f0e65",
+  "builtAt": "2026-12-06T19:37:58.558Z",
+  "docsBase": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/",
+  "designUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/design/shared-crew-host.md"
  },
  "openPrs": [
   {
-   "number": 5,
+   "number": 6,
    "state": "open",
    "mergedAt": null,
-   "head": "shared-crew-host/1.2-bootstrap",
-   "title": "feat(shared-crew-host/1.2): write the bootstrap that brings the crew up",
-   "url": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/pull/5"
+   "head": "shared-crew-host/1.3-failure-reason",
+   "title": "fix(shared-crew-host/1.3): keep a failed first create's reason in the log group",
+   "url": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/pull/6"
   }
  ],
  "phases": [
@@ -40,7 +40,7 @@
      "statusNote": "Closed 2026-12-06",
      "date": "2026-12-06",
      "issue": "?6",
-     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/docs/issues/items/y0jwyy12-1-2-build-the-sharedkirocrewhost-constructs-resources.md",
+     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/issues/items/y0jwyy12-1-2-build-the-sharedkirocrewhost-constructs-resources.md",
      "prs": [
       {
        "number": 4,
@@ -79,12 +79,12 @@
      "statusNote": "Closed 2026-12-06",
      "date": "2026-12-06",
      "issue": "?7",
-     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/docs/issues/items/s5my39f9-1-3-write-the-bootstrap-that-brings-the-crew-up.md",
+     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/issues/items/s5my39f9-1-3-write-the-bootstrap-that-brings-the-crew-up.md",
      "prs": [
       {
        "number": 5,
-       "state": "open",
-       "mergedAt": null,
+       "state": "merged",
+       "mergedAt": "2026-12-06T16:12:51Z",
        "head": "shared-crew-host/1.2-bootstrap",
        "title": "feat(shared-crew-host/1.2): write the bootstrap that brings the crew up",
        "url": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/pull/5"
@@ -127,6 +127,31 @@
       "adr:mfajprbk",
       "adr:s1yvq01m"
      ]
+    },
+    {
+     "id": "1.3",
+     "text": "**Keep a failed first create's reason in the log group.** A deploy whose first create fails leaves its reason somewhere a person can read after CloudFormation's rollback. Today the bootstrap writes the reason to the bootstrap-status parameter, but that parameter belongs to the stack, so the rollback of a failed create deletes it; the reason then survives only in the log group's bootstrap stream, and only when the failure came after the CloudWatch agent started. EX-1 and the README say the parameter is retained, which is wrong. After this task, `fail()` also writes the reason straight into the construct's log group, which CDK retains, so it survives every failure, from the first step on.",
+     "doneWhen": "- The CH-41 tests pass: `fail()` creates the stream and puts the event after the parameter and before the signal, the event holds the reason and never the key, a failing logs call still lets the signal out, and an unreadable instance id still writes a stream. CH-5's tests still pass. - A template test shows the log group with DeletionPolicy and UpdateReplacePolicy Retain. - The emulator suite shows a failure writing the stream and the event, read back with get-log-events. - CI is green: build, package-js and the real-installers jobs. - The design (CH-41, EX-1, \"Coming up, and proving it\") and the README say where the reason is after a failed create and after a failed update.",
+     "status": "done",
+     "statusNote": "Closed 2026-12-06",
+     "date": "2026-12-06",
+     "issue": "4qgt3g5a",
+     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/issues/items/4qgt3g5a-1-3-keep-a-failed-first-creates-reason-in-the-log-group.md",
+     "prs": [
+      {
+       "number": 6,
+       "state": "open",
+       "mergedAt": null,
+       "head": "shared-crew-host/1.3-failure-reason",
+       "title": "fix(shared-crew-host/1.3): keep a failed first create's reason in the log group",
+       "url": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/pull/6"
+      }
+     ],
+     "reqs": [
+      "EX-1",
+      "CH-5",
+      "CH-41"
+     ]
     }
    ],
    "gate": {
@@ -155,7 +180,7 @@
      "statusNote": null,
      "date": null,
      "issue": "?8",
-     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/docs/issues/items/qggpsafn-2-1-wait-for-idle-before-an-upgrade-back-up-and-restore-the.md",
+     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/issues/items/qggpsafn-2-1-wait-for-idle-before-an-upgrade-back-up-and-restore-the.md",
      "prs": [],
      "reqs": [
       "CH-10",
@@ -178,7 +203,7 @@
      "statusNote": null,
      "date": null,
      "issue": "?9",
-     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/docs/issues/items/4kx4xaeg-2-2-rotate-the-crew-api-key-with-an-ssm-document.md",
+     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/issues/items/4kx4xaeg-2-2-rotate-the-crew-api-key-with-an-ssm-document.md",
      "prs": [],
      "reqs": [
       "CH-23",
@@ -195,7 +220,7 @@
      "statusNote": null,
      "date": null,
      "issue": "?5",
-     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/10dddc1/docs/issues/items/rjvb94qb-1-1-test-that-a-release-reads-the-data-home-the-next-release.md",
+     "issueUrl": "https://github.com/nikovirtala/cdk-shared-kiro-crew-host/blob/92f0e65/docs/issues/items/rjvb94qb-1-1-test-that-a-release-reads-the-data-home-the-next-release.md",
      "prs": [],
      "reqs": [
       "Q-4",

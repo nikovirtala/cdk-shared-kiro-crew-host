@@ -1,0 +1,21 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M96DSTJ3DDVHH0Y9R6ZMF1RD
+subject: 4qgt3g5a
+type: closed
+at: 2026-12-06T19:37:56Z
+actor:
+  kind: agent
+  name: kiro
+  email: null
+  agent: kiro
+  on_behalf_of: 244629292+kiro-agent@users.noreply.github.com
+reason: |-
+  CH-41 tests: the 8 bootstrap tests named CH-41 in test/bootstrap.test.ts pass. They cover stream and event after the parameter and before the signal, the parameter's exact text, no key, an existing stream, each failing logs call still letting the signal out, an unreadable instance id, no agent or package, and after the success signal. The 3 CH-5 tests still pass (133 of 133 in the full run).
+  Template: the CH-41 test in test/shared-kiro-crew-host.test.ts shows the log group with DeletionPolicy and UpdateReplacePolicy Retain, and the role and boundary on the group's Arn, which ends in :*.
+  Emulator: the CH-41 test in test/emulator.test.ts runs fail against AWS Emulator 1.0.1046 and reads <instance id>/failure back with describe-log-streams and get-log-events. The calls and the event are in PR #6.
+  CI: build, package-js, the Amazon Linux 2023 installers and the emulator jobs pass on the PR's head.
+  Design and README: CH-41 is in the Requirements table. "Coming up, and proving it" has a table saying where the reason is after a failed create and after a failed update. EX-1, EX-3 and the README's status line, output table and failure text match it.
+data:
+  resolution: done
