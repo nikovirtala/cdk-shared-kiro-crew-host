@@ -6,6 +6,16 @@
       "type": "build"
     },
     {
+      "name": "@nikovirtala/adr",
+      "version": "0.10.0",
+      "type": "build"
+    },
+    {
+      "name": "@nikovirtala/issues",
+      "version": "0.10.0",
+      "type": "build"
+    },
+    {
       "name": "@nikovirtala/projen-constructs",
       "type": "build"
     },

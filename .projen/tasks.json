@@ -399,6 +399,8 @@
             "pnpm",
             "update",
             "@biomejs/biome",
+            "@nikovirtala/adr",
+            "@nikovirtala/issues",
             "@nikovirtala/projen-constructs",
             "@types/node",
             "commit-and-tag-version",
