@@ -27,6 +27,8 @@ GATEWAY_LOG=/var/log/kirocrew-gateway.log
 PORT=5476
 MARGIN=120
 DEVICE_NAME=/dev/sdf
+# The data volume's XFS label: at most 12 characters, which mkfs.xfs enforces (real-installers proves it).
+FS_LABEL=kiro-crew
 METRIC_NAMESPACE=KiroCrewHost
 INSTALLER_URL=https://download.crew.kiro.dev/cli.sh
 KIRO_CLI_BASE_URL=https://prod.download.cli.kiro.dev/stable
@@ -109,8 +111,11 @@ fail() {
   set +eo pipefail
   log "BOOTSTRAP FAILED: $1"
   local last body room tail
-  last=$(grep -aiE 'error|fail|cannot|denied|refused|not found' "$(rp "$LOG_FILE")" 2>/dev/null |
-    grep -av 'BOOTSTRAP FAILED' | tail -n1 | ascii | cut -c1-300)
+  # The last line that reads like a refusal: a tool's own words, not this script's progress lines (a
+  # timestamped "the crew user ... is refused the metadata service" is the rule working, not an error).
+  last=$(grep -aiE 'error|fail|cannot|denied|refused|not found|invalid|usage:' "$(rp "$LOG_FILE")" 2>/dev/null |
+    grep -av 'BOOTSTRAP FAILED' | grep -avE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z (step |the [a-z]+ user \(uid)' |
+    tail -n1 | ascii | cut -c1-300)
   body="failed: $1"$'\n'"last error: ${last:-none}"$'\n'"--- end of log ---"$'\n'
   room=$((4000 - $(printf '%s' "$body" | wc -c)))
   tail=$(tail -n 40 "$(rp "$LOG_FILE")" 2>/dev/null | ascii | tail -c "$room")
@@ -271,7 +276,7 @@ format_if_blank() {
   if [ "$rc" = 0 ] && [ -n "$fs" ]; then log "$dev holds a $fs filesystem, keeping it"
   elif [ -n "${VOLUME_SNAPSHOT:-}" ] && { [ "$rc" = 0 ] || [ "$rc" = 2 ]; }; then
     fail "volume $DATA_VOLUME_ID was created from snapshot $VOLUME_SNAPSHOT but blkid finds no filesystem on $dev: not formatting it. Wait and retry, or check the snapshot"
-  elif [ "$rc" = 0 ] || [ "$rc" = 2 ]; then log "$dev holds no filesystem, creating one"; mkfs.xfs -q -L kiro-crew-data "$dev" || fail "could not create a filesystem on $dev"
+  elif [ "$rc" = 0 ] || [ "$rc" = 2 ]; then log "$dev holds no filesystem, creating one"; mkfs.xfs -q -L "$FS_LABEL" "$dev" || fail "could not create a filesystem on $dev"
   else fail "blkid failed on $dev (status $rc), not formatting it"; fi
 }
 

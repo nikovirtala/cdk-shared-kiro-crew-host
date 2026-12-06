@@ -121,6 +121,22 @@ describe("CH-5 a failed bootstrap writes the last error and the log tail before 
         expect(h.called("--name /Stack/Crew/bootstrap-status")).toHaveLength(1);
     });
 
+    test("CH-5 the last error is a tool's refusal, not the script's own progress line that says 'refused'", () => {
+        // From the first real deploy: mkfs.xfs refused the label, and the metadata rule's progress line was picked.
+        const h = new Harness();
+        const lines = [
+            "2026-12-06T20:55:05Z the crew user (uid 1001) is refused the instance metadata service",
+            "2026-12-06T20:55:05Z step log-shipping: done",
+            "Invalid value kiro-crew-data for -L option",
+            "Usage: mkfs.xfs",
+            "/* label */[-L label (maximum 12 characters)]",
+            "2026-12-06T20:55:09Z step volume: starting",
+        ];
+        h.write(h.path("/var/log/crew-bootstrap.log"), `${lines.join("\n")}\n`);
+        expect(h.run('fail "could not create a filesystem on /dev/x"').status).toBe(1);
+        expect(h.value("ssm", "put-parameter")).toContain("last error: Usage: mkfs.xfs");
+    });
+
     test("CH-5 an unexpected error (the ERR trap) is reported the same way", () => {
         const h = new Harness();
         const r = h.run(`set -Eeuo pipefail; trap 'fail "step failed near line $LINENO: $BASH_COMMAND"' ERR; false`);
@@ -398,12 +414,18 @@ describe("CH-7 the instance attaches the data volume itself and mounts it at the
 });
 
 describe("CH-27 the filesystem is created only when the volume has none", () => {
+    test("CH-27 the label fits XFS's 12 characters, so mkfs.xfs accepts it", () => {
+        const label = /^FS_LABEL=(\S+)$/m.exec(readFileSync(SCRIPT, "utf8"))?.[1] ?? "";
+        expect(label).not.toBe("");
+        expect(label.length).toBeLessThanOrEqual(12);
+    });
+
     test("CH-27 a blank volume is formatted", () => {
         const h = new Harness();
         volumeReady(h, "");
         h.aws("ec2", "describe-volumes", "available\tNone");
         expect(h.run("setup_volume").status).toBe(0);
-        expect(h.called("mkfs.xfs")).toEqual([`mkfs.xfs -q -L kiro-crew-data ${DEVICE}`]);
+        expect(h.called("mkfs.xfs")).toEqual([`mkfs.xfs -q -L kiro-crew ${DEVICE}`]);
         expect(h.indexOf("mkfs.xfs")).toBeLessThan(h.indexOf(`mount ${DATA}`));
     });
 
