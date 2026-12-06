@@ -213,12 +213,15 @@ imds() {
 volume_device() { echo "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${DATA_VOLUME_ID//-/}"; }
 
 attach_volume() {
-  local inst state holder dev out
+  local inst state holder snap dev out
+  VOLUME_SNAPSHOT=
   inst=$(imds instance-id) || fail "could not read the instance id from the metadata service"
   while :; do
     out=$(aws ec2 describe-volumes --region "$AWS_REGION" --volume-ids "$DATA_VOLUME_ID" \
-      --query 'Volumes[0].[State,Attachments[0].InstanceId]' --output text) || fail "could not describe volume $DATA_VOLUME_ID"
-    read -r state holder <<< "$out"
+      --query 'Volumes[0].[State,Attachments[0].InstanceId,SnapshotId]' --output text) || fail "could not describe volume $DATA_VOLUME_ID"
+    read -r state holder snap <<< "$out"
+    # A volume created from a snapshot is never formatted (see format_if_blank).
+    [ "${snap:-None}" = None ] || VOLUME_SNAPSHOT=$snap
     if [ "$holder" = "$inst" ]; then log "volume $DATA_VOLUME_ID is already attached to $inst"; break; fi
     if [ "$state" = available ]; then
       aws ec2 attach-volume --region "$AWS_REGION" --volume-id "$DATA_VOLUME_ID" --instance-id "$inst" \
@@ -232,11 +235,15 @@ attach_volume() {
   until [ -e "$(rp "$dev")" ]; do check_deadline "waiting for the device $dev"; nap 3; done
 }
 
-# format_if_blank: a filesystem is created only when blkid finds none.
+# format_if_blank: a filesystem is created only when blkid finds none, and never on a volume created
+# from a snapshot (VOLUME_SNAPSHOT, set by attach_volume): its blocks load lazily, so a blank read
+# there is not proof that the volume is blank.
 format_if_blank() {
   local dev=$1 fs rc=0
   fs=$(blkid -o value -s TYPE "$dev" 2>/dev/null) || rc=$?
   if [ "$rc" = 0 ] && [ -n "$fs" ]; then log "$dev holds a $fs filesystem, keeping it"
+  elif [ -n "${VOLUME_SNAPSHOT:-}" ] && { [ "$rc" = 0 ] || [ "$rc" = 2 ]; }; then
+    fail "volume $DATA_VOLUME_ID was created from snapshot $VOLUME_SNAPSHOT but blkid finds no filesystem on $dev: not formatting it. Wait and retry, or check the snapshot"
   elif [ "$rc" = 0 ] || [ "$rc" = 2 ]; then log "$dev holds no filesystem, creating one"; mkfs.xfs -q -L kiro-crew-data "$dev" || fail "could not create a filesystem on $dev"
   else fail "blkid failed on $dev (status $rc), not formatting it"; fi
 }
@@ -306,8 +313,9 @@ install_kiro_crew() {
     fail "the Kiro Crew installer's SHA-256 is $got, not the $INSTALLER_SHA256 that installerSha256 pins: refusing to run it"
   fi
   bounded "${CREW_CMD[@]}" sh "$sh" --version "$KIRO_CREW_VERSION" || rc=$?
-  # The installer exits 3 on a host that cannot run Kiro Crew's own engine, and keeps the install.
-  [ "$rc" = 0 ] || [ "$rc" = 3 ] || fail "the Kiro Crew installer exited with status $rc"
+  # Exit 3 means the host cannot run Kiro Crew's own engine, which agent.kas_bundle needs.
+  [ "$rc" != 3 ] || fail "the Kiro Crew installer exited with status 3: Kiro Crew's own engine cannot run on this host, which agent.kas_bundle needs"
+  [ "$rc" = 0 ] || fail "the Kiro Crew installer exited with status $rc"
   got=$(as_crew kirocrew --version 2>&1 | tail -n1) || true
   [ "${got##* }" = "$KIRO_CREW_VERSION" ] || fail "kirocrew --version says \"$got\", not $KIRO_CREW_VERSION"
   log "installed $got"

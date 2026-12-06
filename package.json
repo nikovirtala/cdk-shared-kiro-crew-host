@@ -17,6 +17,7 @@
     "default": "projen default",
     "docgen": "projen docgen",
     "eject": "projen eject",
+    "encode-script": "projen encode-script",
     "homebrew:bundle": "projen homebrew:bundle",
     "install:homebrew": "projen install:homebrew",
     "mise:trust": "projen mise:trust",
@@ -105,6 +106,7 @@
     "lib/**/*.js",
     "lib/**/*.d.ts",
     "lib/assets/bootstrap.sh",
+    "lib/assets/bootstrap.sh.gz.b64",
     ".jsii",
     "API.md"
   ],
