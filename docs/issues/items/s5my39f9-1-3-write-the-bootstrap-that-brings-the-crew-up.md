@@ -1,4 +1,4 @@
-# 1.3 Write the bootstrap that brings the crew up
+# 1.2 Write the bootstrap that brings the crew up
 
 ## Goal
 The instance's bootstrap, shipped with the construct as an asset and run as a systemd one-shot by the user data: refuse `crew` the metadata service, attach, format only when blank, snapshot on a version change and mount the data volume, install Kiro Crew, kiro-cli, mise and `extraPackages`, write the key files and config, start the gateway, wait for the tunnel status endpoint to report connected, signal, and publish `Connected` every minute; on failure, write the bootstrap-status parameter, then signal failure.
