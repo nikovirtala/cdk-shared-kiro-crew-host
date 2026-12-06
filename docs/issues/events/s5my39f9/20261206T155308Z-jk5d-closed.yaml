@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M960Y72094NWJ68ZYQR1JK5D
+subject: s5my39f9
+type: closed
+at: 2026-12-06T15:53:08Z
+actor:
+  kind: agent
+  name: kiro
+  email: null
+  agent: kiro
+  on_behalf_of: 244629292+kiro-agent@users.noreply.github.com
+reason: 'ShellCheck: the projen task "shellcheck" (src/assets/bootstrap.sh, test/real-installers.sh) runs in pre-compile, so every build runs it; it passes with no findings. Tests: test/bootstrap.test.ts sources the script with aws, kirocrew, curl, systemctl, mount, blkid, mkfs, dnf, iptables and cfn-signal stubbed, one or more tests per requirement named with its id (CH-4, 5, 7, 9, 11, 12, 13, 14, 15, 16, 21, 22, 27, 30, 31, 32, 35, 38, 39, 58 tests), including EX-1 empty-secret message in the bootstrap-status parameter (CH-16), plus resume, deadline and key-never-in-log tests. test/emulator.test.ts runs the script AWS calls against the AWS Emulator, and the real-installers workflow ran dnf, the Kiro Crew installer, kiro-cli (right and wrong checksum), mise and a gateway on Amazon Linux 2023. User data: test/shared-kiro-crew-host.test.ts decodes the gzipped script from the synthesized user data and compares it to src/assets/bootstrap.sh, checks the size under 16 KB and byte-identical synths; test/package-contents.test.ts checks that npm pack lists lib/assets/bootstrap.sh after a build.'
+data:
+  resolution: done
