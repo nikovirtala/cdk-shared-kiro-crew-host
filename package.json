@@ -47,7 +47,7 @@
     "@nikovirtala/projen-constructs": "^0.5.20",
     "@types/node": "^26",
     "@vitest/coverage-v8": "^5",
-    "aws-cdk-lib": "2.277.0",
+    "aws-cdk-lib": "2.278.0",
     "commit-and-tag-version": "^13",
     "constructs": "10.8.1",
     "jsii": "~5.9.0",
@@ -61,7 +61,7 @@
     "vitest": "^5"
   },
   "peerDependencies": {
-    "aws-cdk-lib": "^2.277.0",
+    "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   },
   "pnpm": {},
@@ -103,6 +103,7 @@
   "files": [
     "lib/**/*.js",
     "lib/**/*.d.ts",
+    "lib/assets/bootstrap.sh",
     ".jsii",
     "API.md"
   ],
