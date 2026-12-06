@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M95XWQ9NWTNEHY5ENGYVZ0MV
+subject: y0jwyy12
+type: closed
+at: 2026-12-06T14:59:53Z
+actor:
+  kind: agent
+  name: kiro
+  email: null
+  agent: kiro
+  on_behalf_of: 244629292+kiro-agent@users.noreply.github.com
+reason: test/shared-kiro-crew-host.test.ts has one test per listed requirement, each named with its id (CH-1, CH-2, CH-3, CH-6, CH-8, CH-17, CH-18, CH-19, CH-20, CH-24, CH-25, CH-26, CH-33, CH-34) and asserting the synthesized template; CH-8 and CH-18 check every statement and fail on an extra action, CH-25 synthesizes twice with a fixed context, CH-26 reads the jsii assembly. projen compile (jsii, 0 errors, 0 warnings), docgen (API.md documents every property) and the full test task, including test/package-contents.test.ts with bootstrap.sh on its allowlist, pass; CI is green on the pull request. CH-8 also holds cloudformation:SignalResource, which cfn-signal needs and the design's table lacked, so the table gets that row.
+data:
+  resolution: done
