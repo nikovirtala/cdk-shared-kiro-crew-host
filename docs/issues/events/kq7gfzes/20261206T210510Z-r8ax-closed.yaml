@@ -1,0 +1,16 @@
+envelope: ledger/v1
+kind: issue
+schema: issue/v1
+id: 01M96JSJ62G2HZ7SENJXPNR8AX
+subject: kq7gfzes
+type: closed
+at: 2026-12-06T21:05:10Z
+actor:
+  kind: agent
+  name: claude
+  email: null
+  agent: claude
+  on_behalf_of: niko.virtala@hey.com
+reason: "The label is FS_LABEL=kiro-crew in the script, and the CH-27 unit test 'the label fits XFS's 12 characters' passes. The real-installers job on Amazon Linux 2023 formatted a blank image with the real mkfs.xfs: blkid read LABEL=kiro-crew TYPE=xfs, and a second format_if_blank kept the filesystem (same UUID). The CH-5 test built from the first deploy's own log lines picks 'Usage: mkfs.xfs' as the last error, not the metadata rule's progress line. 126 unit tests pass; build, package-js, the installers and the emulator jobs pass in CI."
+data:
+  resolution: done
