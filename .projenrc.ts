@@ -20,8 +20,8 @@ const project = new AwsCdkConstructLibraryProject({
     // adr and issues run from node_modules for the git hooks; pinned to the versions in the agent setup.
     devDeps: ["@nikovirtala/projen-constructs", "@nikovirtala/adr@0.10.0", "@nikovirtala/issues@0.10.0"],
     projenrcTs: true,
-    // projen-constructs builds on projen 0.104; 0.105 removed an enum it uses.
-    projenVersion: "^0.104.31",
+    // projen has no version here on purpose. projen-constructs peers on one 0.x minor of projen, and only an
+    // unpinned projen is in the upgrade task's npm-check-updates filter, whose --peer moves the two together.
 });
 
 // ark marks its logs' events as generated, so GitHub folds them in pull request diffs.

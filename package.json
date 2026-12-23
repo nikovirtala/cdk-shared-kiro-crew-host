@@ -46,7 +46,7 @@
     "@biomejs/biome": "^2.5",
     "@nikovirtala/adr": "0.10.0",
     "@nikovirtala/issues": "0.10.0",
-    "@nikovirtala/projen-constructs": "^0.5.20",
+    "@nikovirtala/projen-constructs": "^0.5.21",
     "@types/node": "^26",
     "@vitest/coverage-v8": "^5",
     "aws-cdk-lib": "2.278.0",
@@ -57,7 +57,7 @@
     "jsii-docgen": "^10.5.0",
     "jsii-pacmak": "^1.143.0",
     "jsii-rosetta": "~5.9.0",
-    "projen": "^0.104.31",
+    "projen": "^0.105.43",
     "tsx": "^4.23.15",
     "typescript": "6.0.3",
     "vitest": "^5"
