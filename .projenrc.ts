@@ -18,7 +18,7 @@ const project = new AwsCdkConstructLibraryProject({
     stability: "experimental",
     keywords: ["aws-cdk", "cdk", "construct", "kiro", "kiro-crew", "ec2", "ssm", "agents"],
     // adr and issues run from node_modules for the git hooks; pinned to the versions in the agent setup.
-    devDeps: ["@nikovirtala/projen-constructs", "@nikovirtala/adr@0.10.0", "@nikovirtala/issues@0.10.0"],
+    devDeps: ["@nikovirtala/projen-constructs", "@nikovirtala/adr@0.12.0", "@nikovirtala/issues@0.12.0"],
     projenrcTs: true,
     // projen-constructs pins a pnpm of its own. This one replaces it, and mise.toml and the emulator job below repeat it.
     pnpmVersion: "12.30.1",
