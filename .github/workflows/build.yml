@@ -23,7 +23,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
-          version: 12.16.1
+          version: 12.30.1
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
@@ -88,7 +88,7 @@ jobs:
         id: setup_pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
-          version: 12.16.1
+          version: 12.30.1
       - name: Checkout
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
