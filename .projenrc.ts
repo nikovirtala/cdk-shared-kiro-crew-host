@@ -20,6 +20,8 @@ const project = new AwsCdkConstructLibraryProject({
     // adr and issues run from node_modules for the git hooks; pinned to the versions in the agent setup.
     devDeps: ["@nikovirtala/projen-constructs", "@nikovirtala/adr@0.10.0", "@nikovirtala/issues@0.10.0"],
     projenrcTs: true,
+    // projen-constructs pins a pnpm of its own. This one replaces it, and mise.toml and the emulator job below repeat it.
+    pnpmVersion: "12.30.1",
     // projen has no version here on purpose. projen-constructs peers on one 0.x minor of projen, and only an
     // unpinned projen is in the upgrade task's npm-check-updates filter, whose --peer moves the two together.
 });
@@ -129,10 +131,10 @@ realInstallers?.addJobs({
         env: { CI: "true", EMULATOR_REQUIRED: "1", ARTIFACTS: "${{ github.workspace }}/ci-artifacts" },
         steps: [
             { name: "Checkout", uses: "actions/checkout@v6" },
-            { name: "Setup pnpm", uses: "pnpm/action-setup@v6.0.10", with: { version: "12.16.1" } },
+            { name: "Setup pnpm", uses: "pnpm/action-setup@v6.1.1", with: { version: "12.30.1" } },
             {
                 name: "Setup Node.js",
-                uses: "actions/setup-node@v7.0.0",
+                uses: "actions/setup-node@v7.2.0",
                 with: { "node-version": "26.13.1", "package-manager-cache": false },
             },
             { name: "Install dependencies", run: "pnpm i --no-frozen-lockfile" },
@@ -171,7 +173,7 @@ project.addTask("board", {
 // The board is copied from nikovirtala/skills as it is, so Biome leaves it alone.
 project.biome?.addFilePattern("!docs/delivery");
 
-(project.tryFindFile("mise.toml") as TextFile).addLine('pnpm = "12.16.1"');
+(project.tryFindFile("mise.toml") as TextFile).addLine('pnpm = "12.30.1"');
 (project.tryFindFile("mise.toml") as TextFile).addLine('shellcheck = "0.11.0"');
 
 project.synth();
