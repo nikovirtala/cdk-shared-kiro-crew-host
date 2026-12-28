@@ -18,8 +18,8 @@ importers:
         specifier: 0.12.0
         version: 0.12.0
       '@nikovirtala/projen-constructs':
-        specifier: ^0.5.26
-        version: 0.5.26(@mrgrain/cdk-esbuild@5.10.0(aws-cdk-lib@2.278.0(constructs@10.8.1))(constructs@10.8.1))(constructs@10.8.1)(projen@0.105.46(constructs@10.8.1))
+        specifier: ^0.5.27
+        version: 0.5.27(@mrgrain/cdk-esbuild@5.10.0(aws-cdk-lib@2.278.0(constructs@10.8.1))(constructs@10.8.1))(constructs@10.8.1)(projen@0.105.47(constructs@10.8.1))
       '@types/node':
         specifier: ^26
         version: 26.6.12
@@ -43,16 +43,16 @@ importers:
         version: 1.501.0(supports-color@7.2.0)
       jsii-docgen:
         specifier: ^10.5.0
-        version: 10.14.0(jsii-rosetta@5.9.81(supports-color@7.2.0))
+        version: 10.14.0(jsii-rosetta@5.9.82(supports-color@7.2.0))
       jsii-pacmak:
         specifier: ^1.145.0
-        version: 1.145.0(jsii-rosetta@5.9.81(supports-color@7.2.0))
+        version: 1.145.0(jsii-rosetta@5.9.82(supports-color@7.2.0))
       jsii-rosetta:
         specifier: ~5.9.0
-        version: 5.9.81(supports-color@7.2.0)
+        version: 5.9.82(supports-color@7.2.0)
       projen:
-        specifier: ^0.105.46
-        version: 0.105.46(constructs@10.8.1)
+        specifier: ^0.105.47
+        version: 0.105.47(constructs@10.8.1)
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -403,13 +403,13 @@ packages:
       fast-check:
         optional: true
 
-  '@nikovirtala/projen-constructs@0.5.26':
-    resolution: {integrity: sha512-ci7PtwfL1f4rNSP4eb+JHMF5yQBvaR+o3zK4lzSzaqAcZWKrlgR3WhCfWlG5/DcACwTlywFOnZel6jNcHBM/LQ==}
+  '@nikovirtala/projen-constructs@0.5.27':
+    resolution: {integrity: sha512-B6X2huQJGCgKo/mBqh1YSuKdHXoRWYXYZecnxpz1BtzFGE0KyWWHstlzO+YrfNnHyBdcPJ0vSFqcTTd0y8AE2A==}
     engines: {node: '>= 26.13.1'}
     peerDependencies:
       '@mrgrain/cdk-esbuild': ^5.10.0
       constructs: ^10.8.1
-      projen: ^0.105.46
+      projen: ^0.105.47
     bundledDependencies:
       - '@mrgrain/jsii-struct-builder'
       - case
@@ -965,8 +965,8 @@ packages:
     resolution: {integrity: sha512-l0ZW/PRKqiLfIvGvkIUj2MCF3Z2yBH8iTN8KihuZ3yY5JD3dyrWyPzNdt9n85tigavJLibFHZjLw7WVb/kTbIw==}
     hasBin: true
 
-  jsii-rosetta@5.9.81:
-    resolution: {integrity: sha512-z9Ajb3XnVbo89jPTG19jEXXUsO4Il9mGat9TZFd8lCJ4mb76GsgW34wzO5/97/Yz5E5MsxvNlJwTDMrU7uWJ9Q==}
+  jsii-rosetta@5.9.82:
+    resolution: {integrity: sha512-ofVUARBQ75paND7lgJIa5Gov3iRm3y/UOA8QNClQCYoRYly5S9X/EgPwmnh0bI1Q12FwxrULo95yGNnXlA2mag==}
     engines: {node: '>= 22.13.0'}
     hasBin: true
 
@@ -1164,8 +1164,8 @@ packages:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
-  projen@0.105.46:
-    resolution: {integrity: sha512-FZuGs9btt+aftZ2OSM+oGfy+vjikDdxiDaN7MRS2Eu6eyVHLzhuqkxEJ6/Ukvdr4Gu2MDZjQ0iVEr/EnZD6J6w==}
+  projen@0.105.47:
+    resolution: {integrity: sha512-ECqMcnhjOvYIwRrsaBTMxwrEMbN9XugtNpoc4foKkO+iwptwtKuwf1SmsKKZgOLUpz0C8c8WUmcNTe0pJostUw==}
     engines: {node: '>= 22.13.0'}
     hasBin: true
     peerDependencies:
@@ -1708,11 +1708,11 @@ snapshots:
       smol-toml: 1.9.1
       yaml: 2.9.1
 
-  '@nikovirtala/projen-constructs@0.5.26(@mrgrain/cdk-esbuild@5.10.0(aws-cdk-lib@2.278.0(constructs@10.8.1))(constructs@10.8.1))(constructs@10.8.1)(projen@0.105.46(constructs@10.8.1))':
+  '@nikovirtala/projen-constructs@0.5.27(@mrgrain/cdk-esbuild@5.10.0(aws-cdk-lib@2.278.0(constructs@10.8.1))(constructs@10.8.1))(constructs@10.8.1)(projen@0.105.47(constructs@10.8.1))':
     dependencies:
       '@mrgrain/cdk-esbuild': 5.10.0(aws-cdk-lib@2.278.0(constructs@10.8.1))(constructs@10.8.1)
       constructs: 10.8.1
-      projen: 0.105.46(constructs@10.8.1)
+      projen: 0.105.47(constructs@10.8.1)
 
   '@nodable/entities@3.1.0': {}
 
@@ -2189,19 +2189,19 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  jsii-docgen@10.14.0(jsii-rosetta@5.9.81(supports-color@7.2.0)):
+  jsii-docgen@10.14.0(jsii-rosetta@5.9.82(supports-color@7.2.0)):
     dependencies:
       '@jsii/spec': 1.500.0
       case: 1.6.3
       fast-glob: 3.3.3
       fs-extra: 10.1.0
       jsii-reflect: 1.500.0
-      jsii-rosetta: 5.9.81(supports-color@7.2.0)
+      jsii-rosetta: 5.9.82(supports-color@7.2.0)
       json-stream-stringify: 3.1.7
       semver: 7.8.6
       yargs: 16.2.2
 
-  jsii-pacmak@1.145.0(jsii-rosetta@5.9.81(supports-color@7.2.0)):
+  jsii-pacmak@1.145.0(jsii-rosetta@5.9.82(supports-color@7.2.0)):
     dependencies:
       '@jsii/check-node': 1.500.0
       '@jsii/spec': 1.500.0
@@ -2211,7 +2211,7 @@ snapshots:
       escape-string-regexp: 4.0.0
       fs-extra: 10.1.0
       jsii-reflect: 1.500.0
-      jsii-rosetta: 5.9.81(supports-color@7.2.0)
+      jsii-rosetta: 5.9.82(supports-color@7.2.0)
       semver: 7.8.6
       spdx-license-list: 6.12.0
       xmlbuilder: 15.1.1
@@ -2235,10 +2235,10 @@ snapshots:
       oo-ascii-tree: 1.501.0
       yargs: 17.7.3
 
-  jsii-rosetta@5.9.81(supports-color@7.2.0):
+  jsii-rosetta@5.9.82(supports-color@7.2.0):
     dependencies:
-      '@jsii/check-node': 1.500.0
-      '@jsii/spec': 1.500.0
+      '@jsii/check-node': 1.501.0
+      '@jsii/spec': 1.501.0
       '@xmldom/xmldom': 0.9.12
       chalk: 4.1.2
       commonmark: 0.31.2
@@ -2424,7 +2424,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.3.0
 
-  projen@0.105.46(constructs@10.8.1):
+  projen@0.105.47(constructs@10.8.1):
     dependencies:
       constructs: 10.8.1
 
